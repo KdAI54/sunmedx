@@ -1,0 +1,322 @@
+// SunMedX Biomedical Engineering CMMS — Complete Relational Schema (PostgreSQL Blueprint)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BME_HEAD
+  BME_TECHNICIAN
+  HOSPITAL_ADMIN
+  VENDOR
+  CALIBRATION_LAB
+  SUPER_ADMIN
+}
+
+enum AssetCriticality {
+  LIFE_SUPPORT
+  DIAGNOSTIC
+  THERAPEUTIC
+}
+
+enum AssetStatus {
+  ACTIVE
+  UNDER_MAINTENANCE
+  CLINICALLY_BLOCKED
+  DECOMMISSIONED
+}
+
+enum WorkOrderType {
+  CORRECTIVE
+  PREVENTIVE
+  CALIBRATION
+  INSPECTION
+}
+
+enum WorkOrderPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum WorkOrderStatus {
+  OPEN
+  ACKNOWLEDGED
+  IN_PROGRESS
+  PENDING_CAPA
+  CLOSED
+}
+
+enum PmTriggerType {
+  CALENDAR
+  RUN_HOURS
+  USE_CYCLES
+  SENSOR_THRESHOLD
+  MULTI_CONDITION
+}
+
+enum AccreditationStandard {
+  NABH
+  JCI
+  TJC
+  NFPA99
+  CDSCO
+}
+
+enum CalibrationResult {
+  PASS
+  FAIL
+}
+
+enum ContractType {
+  AMC
+  CMC
+}
+
+enum ContractStatus {
+  ACTIVE
+  EXPIRING
+  EXPIRED
+}
+
+enum ComplianceStatus {
+  COMPLIANT
+  GAP
+  PENDING
+}
+
+model Hospital {
+  id                String             @id @default(cuid())
+  name              String
+  code              String             @unique
+  city              String
+  accreditations    String[]
+  departments       Department[]
+  assets            Asset[]
+  workOrders        WorkOrder[]
+  contracts         Contract[]
+  complianceRecords ComplianceRecord[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+}
+
+model Department {
+  id         String   @id @default(cuid())
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id])
+  name       String
+  floor      String
+  headName   String
+  assets     Asset[]
+
+  @@index([hospitalId])
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  name         String
+  role         UserRole
+  passwordHash String
+  departmentId String?
+  vendorId     String?
+  vendor       Vendor?     @relation(fields: [vendorId], references: [id])
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Asset {
+  id                     String                        @id @default(cuid())
+  hospitalId             String
+  hospital               Hospital                      @relation(fields: [hospitalId], references: [id])
+  departmentId           String
+  department             Department                    @relation(fields: [departmentId], references: [id])
+  name                   String
+  make                   String
+  model                  String
+  serialNumber           String                        @unique
+  umdnsCode              String
+  ecriCode               String
+  criticality            AssetCriticality
+  purchaseDate           DateTime
+  installationDate       DateTime
+  warrantyExpiry         DateTime
+  expectedLifespanYears  Int
+  purchaseCost           Float
+  currentLocation        String
+  firmwareVersion        String
+  status                 AssetStatus                   @default(ACTIVE)
+  qrCodeUrl              String
+  rfidTag                String?
+  riskScore              Int                           @default(15)
+  runHours               Float                         @default(0)
+  useCycles              Int                           @default(0)
+  workOrders             WorkOrder[]
+  pmSchedules            PreventiveMaintenanceSchedule[]
+  calibrations           Calibration[]
+  createdAt              DateTime                      @default(now())
+  updatedAt              DateTime                      @updatedAt
+
+  @@index([hospitalId, departmentId])
+  @@index([criticality, status])
+  @@index([riskScore])
+}
+
+model WorkOrder {
+  id              String            @id @default(cuid())
+  assetId         String
+  asset           Asset             @relation(fields: [assetId], references: [id])
+  hospitalId      String
+  hospital        Hospital          @relation(fields: [hospitalId], references: [id])
+  type            WorkOrderType
+  priority        WorkOrderPriority
+  status          WorkOrderStatus   @default(OPEN)
+  reportedBy      String
+  assignedTo      String
+  reportedAt      DateTime          @default(now())
+  acknowledgedAt  DateTime?
+  closedAt        DateTime?
+  faultDescription String
+  findings        String?
+  partsUsed       String?
+  laborHours      Float             @default(0)
+  slaDeadline     DateTime
+  escalationLevel Int               @default(0)
+  capaRequired    Boolean           @default(false)
+  capaId          String?           @unique
+  capa            CapaRecord?
+  vendorId        String?
+  vendor          Vendor?           @relation(fields: [vendorId], references: [id])
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([assetId, status])
+  @@index([hospitalId, priority, status])
+  @@index([slaDeadline])
+}
+
+model PreventiveMaintenanceSchedule {
+  id                   String                @id @default(cuid())
+  assetId              String
+  asset                Asset                 @relation(fields: [assetId], references: [id])
+  triggerType          PmTriggerType
+  logicOperator        String                @default("OR")
+  intervalDays         Int?
+  intervalHours        Int?
+  intervalCycles       Int?
+  thresholdValue       Float?
+  thresholdOperator    String?
+  lastCompletedAt      DateTime?
+  nextDueAt            DateTime
+  standardClause       AccreditationStandard
+  checklistTemplateId  String
+  assignedTo           String
+  status               String                @default("SCHEDULED")
+  overdueBlockDays     Int                   @default(14)
+
+  @@index([assetId, nextDueAt])
+}
+
+model Calibration {
+  id                 String            @id @default(cuid())
+  assetId            String
+  asset              Asset             @relation(fields: [assetId], references: [id])
+  protocolId         String
+  performedBy        String
+  performedAt        DateTime
+  nextDueAt          DateTime
+  preReading         Float
+  postReading        Float
+  toleranceMin       Float
+  toleranceMax       Float
+  unit               String            @default("units")
+  result             CalibrationResult
+  referenceStandard  String
+  certificateUrl     String?
+  externalLabId      String?
+  isClinicallyBlocked Boolean          @default(false)
+  blockedAt          DateTime?
+  unblockedAt        DateTime?
+
+  @@index([assetId, nextDueAt])
+}
+
+model CapaRecord {
+  id                      String    @id @default(cuid())
+  workOrderId             String    @unique
+  workOrder               WorkOrder @relation(fields: [workOrderId], references: [id])
+  rootCauseWhy1           String
+  rootCauseWhy2           String?
+  rootCauseWhy3           String?
+  rootCauseWhy4           String?
+  rootCauseWhy5           String?
+  correctiveAction        String
+  actionOwner             String
+  actionDueDate           DateTime
+  actionStatus            String    @default("OPEN")
+  effectivenessCheckDue   DateTime
+  effectivenessVerifiedAt DateTime?
+  effectivenessResult     String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+}
+
+model Vendor {
+  id                  String     @id @default(cuid())
+  name                String
+  contactName         String
+  email               String
+  phone               String
+  address             String
+  performanceScore    Float      @default(90)
+  avgResponseTime     Float      @default(2.5)
+  firstTimeFixRate    Float      @default(88)
+  slaComplianceRate   Float      @default(94)
+  portalAccess        Boolean    @default(true)
+  contracts           Contract[]
+  workOrders          WorkOrder[]
+  users               User[]
+}
+
+model Contract {
+  id                    String         @id @default(cuid())
+  vendorId              String
+  vendor                Vendor         @relation(fields: [vendorId], references: [id])
+  hospitalId            String
+  hospital              Hospital       @relation(fields: [hospitalId], references: [id])
+  contractType          ContractType
+  startDate             DateTime
+  endDate               DateTime
+  responseTimeHours     Int
+  visitFrequency        String
+  coveredAssetIds       String[]
+  contractValue         Float
+  paymentTerms          String
+  status                ContractStatus @default(ACTIVE)
+  renewalReminderSentAt DateTime?
+
+  @@index([vendorId, status])
+  @@index([endDate])
+}
+
+model ComplianceRecord {
+  id                     String                @id @default(cuid())
+  hospitalId             String
+  hospital               Hospital              @relation(fields: [hospitalId], references: [id])
+  standard               AccreditationStandard
+  clauseId               String
+  clauseName             String
+  status                 ComplianceStatus
+  evidenceWorkOrderIds   String[]
+  evidenceCalibrationIds String[]
+  lastCheckedAt          DateTime              @default(now())
+
+  @@index([hospitalId, standard])
+}

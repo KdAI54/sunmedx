@@ -1,0 +1,8 @@
+{
+  "name": "Remix SunMedX",
+  "description": "Cloud-native biomedical engineering CMMS — from reactive maintenance to predictive clinical safety.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
