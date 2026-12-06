@@ -2570,10 +2570,12 @@ async function startServer() {
 
   // Vite middleware in dev, static dist in prod
   if (process.env.NODE_ENV !== 'production') {
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        ws: { server: httpServer },
+        hmr: hmrDisabled ? false : undefined,
+        ...(hmrDisabled ? {} : { ws: { server: httpServer } }),
       },
       appType: 'spa',
     });
