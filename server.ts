@@ -282,6 +282,20 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '6mb' }));
 
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+
   const api = express.Router();
 
   // OpenAPI / Swagger JSON
@@ -2548,6 +2562,9 @@ async function startServer() {
   });
 
   app.use('/api/v1', api);
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
+  });
 
   const httpServer = http.createServer(app);
 

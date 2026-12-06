@@ -22,6 +22,7 @@ interface AuthContextValue {
       method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
       body?: unknown;
       queueWhenOffline?: boolean;
+      signal?: AbortSignal;
     }
   ) => Promise<T>;
 }
@@ -93,10 +94,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
         body?: unknown;
         queueWhenOffline?: boolean;
+        signal?: AbortSignal;
       } = {}
     ): Promise<T> => {
       const method = options.method ?? 'GET';
-      const url = path.startsWith('/api/') ? path : `/api/v1${path.startsWith('/') ? path : `/${path}`}`;
+      const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(/\/$/, '');
+      const relUrl = path.startsWith('/api/') ? path : `/api/v1${path.startsWith('/') ? path : `/${path}`}`;
+      const url = `${apiBase}${relUrl}`;
 
       if (
         typeof navigator !== 'undefined' &&
@@ -120,10 +124,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await fetch(url, {
         method,
         headers,
+        signal: options.signal,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       });
 
+      const contentType = res.headers.get('content-type') || '';
       const text = await res.text();
+      const trimmed = text.trim();
+
+      if (contentType.includes('text/html') || trimmed.startsWith('<!') || trimmed.startsWith('<html')) {
+        const htmlErr = new Error(
+          'API server unreachable at this host (received HTML fallback instead of JSON). Deploy the Node server or set VITE_API_BASE_URL.'
+        ) as Error & { status?: number };
+        htmlErr.status = res.status || 502;
+        throw htmlErr;
+      }
+
       let data: unknown = {};
       try {
         data = text ? JSON.parse(text) : {};
