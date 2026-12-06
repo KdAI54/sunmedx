@@ -5,6 +5,9 @@ import {
   flushOfflineMutations,
   getQueuedMutations,
 } from '../utils/offlineQueue';
+import { handleStaticApiRequest, StaticApiError } from '../utils/staticApiAdapter';
+
+let staticFallbackActive = false;
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -87,6 +90,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     navigate('/login');
   }, [navigate]);
 
+  const invokeStaticAdapter = useCallback(
+    async <T = unknown>(
+      relUrl: string,
+      method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+      body: unknown
+    ): Promise<T> => {
+      try {
+        return await handleStaticApiRequest<T>(relUrl, method, body, tokenRef.current);
+      } catch (err) {
+        if (err instanceof StaticApiError && err.status === 401 && tokenRef.current) {
+          tokenRef.current = null;
+          setToken(null);
+          setUser(null);
+        }
+        throw err;
+      }
+    },
+    []
+  );
+
   const apiFetch = useCallback(
     async <T = unknown>(
       path: string,
@@ -101,6 +124,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(/\/$/, '');
       const relUrl = path.startsWith('/api/') ? path : `/api/v1${path.startsWith('/') ? path : `/${path}`}`;
       const url = `${apiBase}${relUrl}`;
+
+      if (!apiBase && staticFallbackActive) {
+        return invokeStaticAdapter<T>(relUrl, method, options.body);
+      }
 
       if (
         typeof navigator !== 'undefined' &&
@@ -131,8 +158,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const contentType = res.headers.get('content-type') || '';
       const text = await res.text();
       const trimmed = text.trim();
+      const isHtmlFallback =
+        contentType.includes('text/html') || trimmed.startsWith('<!') || trimmed.startsWith('<html');
+      const isStaticHostRejection =
+        !apiBase && (isHtmlFallback || res.status === 405 || (res.status === 404 && !contentType.includes('application/json')));
 
-      if (contentType.includes('text/html') || trimmed.startsWith('<!') || trimmed.startsWith('<html')) {
+      if (isStaticHostRejection) {
+        staticFallbackActive = true;
+        return invokeStaticAdapter<T>(relUrl, method, options.body);
+      }
+
+      if (isHtmlFallback) {
         const htmlErr = new Error(
           'API server unreachable at this host (received HTML fallback instead of JSON). Deploy the Node server or set VITE_API_BASE_URL.'
         ) as Error & { status?: number };
@@ -165,7 +201,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return data as T;
     },
-    []
+    [invokeStaticAdapter]
   );
 
   useEffect(() => {
