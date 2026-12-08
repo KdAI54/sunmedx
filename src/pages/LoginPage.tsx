@@ -1,34 +1,25 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Eye, EyeOff, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { LegalModal, type LegalDocType } from '../components/LegalModal';
 import { SunMedXLogo } from '../components/SunMedXLogo';
 import { useAuth } from '../context/AuthContext';
-import type { AuthUser, UserRole } from '../types/cmms';
+import type { AuthUser } from '../types/cmms';
 
 interface AuthStatusResponse {
   bootstrapped: boolean;
   envPasscodeConfigured: boolean;
-  rolesSummary?: Array<{ email: string; name: string; role: UserRole }>;
 }
-
-const ROLE_LABELS: Record<UserRole, string> = {
-  SUPER_ADMIN: 'Super Admin',
-  BME_HEAD: 'BME Head',
-  BME_TECHNICIAN: 'BME Technician',
-  HOSPITAL_ADMIN: 'Hospital Admin',
-  VENDOR: 'AMC/CMC Vendor',
-  CALIBRATION_LAB: 'Calibration Lab',
-};
 
 export const LoginPage: React.FC = () => {
   const { setSession, navigate, apiFetch, darkMode, toggleDarkMode } = useAuth();
   const [status, setStatus] = useState<AuthStatusResponse | null>(null);
-  const [email, setEmail] = useState('krishnadigitalai@gmail.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showRoles, setShowRoles] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
 
   useEffect(() => {
     let active = true;
@@ -42,7 +33,6 @@ export const LoginPage: React.FC = () => {
           setStatus({
             bootstrapped: res.bootstrapped,
             envPasscodeConfigured: Boolean(res.envPasscodeConfigured),
-            rolesSummary: Array.isArray(res.rolesSummary) ? res.rolesSummary : [],
           });
         } else {
           setError('Unable to reach SunMedX authentication service.');
@@ -70,22 +60,27 @@ export const LoginPage: React.FC = () => {
   }, [apiFetch]);
 
   const isClaimMode = status ? !status.bootstrapped && !status.envPasscodeConfigured : false;
-  const rolesSummary = Array.isArray(status?.rolesSummary) ? status.rolesSummary : [];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (!email.trim() || !email.includes('@')) {
-      setError('Enter a valid email address.');
+    const cleanEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError('Enter a valid hospital or institutional email address.');
       return;
     }
-    if (password.length < 8) {
+    if (isClaimMode) {
+      if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+        setError('Passcode must be at least 8 characters and include a letter and a number.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passcodes do not match.');
+        return;
+      }
+    } else if (password.length < 8) {
       setError('Password must be at least 8 characters.');
-      return;
-    }
-    if (isClaimMode && password !== confirmPassword) {
-      setError('Passcodes do not match.');
       return;
     }
 
@@ -94,7 +89,7 @@ export const LoginPage: React.FC = () => {
       const endpoint = isClaimMode ? '/auth/bootstrap' : '/auth/login';
       const data = await apiFetch<{ token: string; user: AuthUser }>(endpoint, {
         method: 'POST',
-        body: { email: email.trim(), password },
+        body: { email: cleanEmail, password },
       });
       setSession(data.token, data.user);
       navigate(data.user.role === 'VENDOR' ? '/vendor-portal' : '/dashboard');
@@ -107,7 +102,16 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#F7F8FC] px-4 py-12 text-[#1A1759] dark:bg-[#0D1025] dark:text-slate-100">
-      {/* Subtle Top-Right Theme Toggle */}
+      {/* Top Bar Controls */}
+      <button
+        type="button"
+        onClick={() => navigate('/')}
+        className="absolute left-5 top-5 inline-flex items-center gap-1.5 rounded-md border border-[#E1E3EA] bg-white px-3 py-1.5 text-xs font-semibold text-[#211D70] hover:bg-slate-50 dark:border-[#24284A] dark:bg-[#141836] dark:text-slate-200 dark:hover:bg-[#1E234B]"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Back to Overview</span>
+      </button>
+
       <button
         type="button"
         onClick={toggleDarkMode}
@@ -119,20 +123,24 @@ export const LoginPage: React.FC = () => {
 
       {/* Centered Brand Mark */}
       <div className="mb-7">
-        <SunMedXLogo darkText subtitle="Biomedical Engineering CMMS" />
+        <SunMedXLogo darkText={!darkMode} subtitle="Biomedical Engineering CMMS" />
       </div>
 
       {/* Clean Single-Card Sign-In */}
       <div className="w-full max-w-[420px] overflow-hidden rounded-xl border border-[#E1E3EA] bg-white shadow-sm dark:border-[#24284A] dark:bg-[#141836]">
         <div className="h-1 w-full bg-[#211D70]" />
         <div className="p-8">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#211D70] dark:text-white">
-            {isClaimMode ? 'Set up SunMedX' : 'Log in'}
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#211D70] dark:text-[#FBBF24]">
+            <Lock className="h-3.5 w-3.5" />
+            <span>{isClaimMode ? 'Initial Workspace Provisioning' : 'Authorized Staff Portal'}</span>
+          </div>
+          <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#211D70] dark:text-white">
+            {isClaimMode ? 'Set up administrator access' : 'Staff Sign In'}
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
             {isClaimMode
-              ? 'Create a workspace passcode (8+ characters) to get started.'
-              : 'Enter your email address and password to continue.'}
+              ? 'Enter your administrator email and create a strong workspace passcode (8+ characters with letters and numbers).'
+              : 'Sign in with your assigned institutional email and password.'}
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -141,16 +149,16 @@ export const LoginPage: React.FC = () => {
                 htmlFor="login-email"
                 className="block text-xs font-semibold text-[#1A1759] dark:text-slate-200"
               >
-                Email address
+                Institutional Email Address
               </label>
               <input
                 id="login-email"
                 type="email"
                 required
-                autoComplete="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@hospital.org"
+                placeholder={isClaimMode ? 'admin@hospital.org' : 'name@hospital.org'}
                 className="mt-1.5 w-full rounded-md border border-[#CACDD8] bg-white px-3.5 py-2.5 text-sm text-[#1A1759] outline-none focus:border-[#211D70] focus:ring-2 focus:ring-[#211D70]/20 dark:border-[#2D325A] dark:bg-[#0D1025] dark:text-slate-100"
               />
             </div>
@@ -160,7 +168,7 @@ export const LoginPage: React.FC = () => {
                 htmlFor="login-password"
                 className="block text-xs font-semibold text-[#1A1759] dark:text-slate-200"
               >
-                {isClaimMode ? 'Workspace passcode' : 'Password'}
+                {isClaimMode ? 'Administrator Passcode' : 'Password'}
               </label>
               <div className="relative mt-1.5">
                 <input
@@ -191,7 +199,7 @@ export const LoginPage: React.FC = () => {
                   htmlFor="login-confirm-password"
                   className="block text-xs font-semibold text-[#1A1759] dark:text-slate-200"
                 >
-                  Confirm passcode
+                  Confirm Passcode
                 </label>
                 <input
                   id="login-confirm-password"
@@ -221,63 +229,54 @@ export const LoginPage: React.FC = () => {
               disabled={submitting}
               className="w-full rounded-md bg-[#D9232E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#B91C1C] disabled:opacity-60"
             >
-              {submitting ? 'Signing in...' : isClaimMode ? 'Activate & Continue' : 'Continue'}
+              {submitting ? 'Verifying...' : isClaimMode ? 'Activate Administrator' : 'Sign In'}
             </button>
           </form>
 
-          {/* Quiet Collapsible Role Account Picker */}
-          {rolesSummary.length > 0 && (
-            <div className="mt-6 border-t border-slate-100 pt-4 dark:border-[#24284A]">
+          <div className="mt-5 flex items-start gap-2 rounded-md border border-[#E1E3EA] bg-[#F7F8FC] px-3 py-2.5 text-[11px] leading-relaxed text-slate-600 dark:border-[#24284A] dark:bg-[#0D1025] dark:text-slate-400">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#211D70] dark:text-[#FBBF24]" />
+            <span>
+              Restricted to authorized biomedical staff and credentialed service partners. Want a live
+              sandbox walkthrough?{' '}
               <button
                 type="button"
-                onClick={() => setShowRoles((prev) => !prev)}
-                aria-expanded={showRoles}
-                className="flex w-full items-center justify-between text-xs font-medium text-slate-500 hover:text-[#211D70] dark:text-slate-400 dark:hover:text-amber-400"
+                onClick={() => navigate('/')}
+                className="font-semibold text-[#211D70] underline hover:text-[#D9232E] dark:text-indigo-300"
               >
-                <span>Switch institutional role account</span>
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform duration-150 ${showRoles ? 'rotate-180' : ''}`}
-                />
+                Book a demo
               </button>
-
-              {showRoles && (
-                <div className="mt-3 divide-y divide-slate-100 rounded-md border border-slate-200 dark:divide-[#24284A] dark:border-[#24284A]">
-                  {rolesSummary.map((acct) => {
-                    const selected = email === acct.email;
-                    return (
-                      <button
-                        key={acct.email}
-                        type="button"
-                        onClick={() => {
-                          setEmail(acct.email);
-                          setShowRoles(false);
-                        }}
-                        className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs ${
-                          selected
-                            ? 'bg-indigo-50/70 text-[#211D70] dark:bg-indigo-950/40 dark:text-amber-400'
-                            : 'hover:bg-slate-50 dark:hover:bg-[#1E234B]/50'
-                        }`}
-                      >
-                        <span className="font-medium truncate">
-                          {ROLE_LABELS[acct.role] ?? acct.role}
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-500 truncate dark:text-slate-400">
-                          {acct.email}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+              .
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* Quiet Compliance Footer */}
-      <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
-        SunMedX Biomedical Engineering CMMS · NABH · JCI · TJC · CDSCO
-      </p>
+      {/* Quiet Compliance & Legal Footer */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center text-xs text-slate-500 dark:text-slate-400">
+        <span>SunMedX Biomedical Engineering CMMS</span>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => setLegalDoc('privacy')}
+          className="font-medium hover:text-[#211D70] hover:underline dark:hover:text-white"
+        >
+          Privacy Policy
+        </button>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => setLegalDoc('terms')}
+          className="font-medium hover:text-[#211D70] hover:underline dark:hover:text-white"
+        >
+          Terms & Conditions
+        </button>
+      </div>
+
+      <LegalModal
+        activeDoc={legalDoc}
+        onClose={() => setLegalDoc(null)}
+        onSwitchDoc={(doc) => setLegalDoc(doc)}
+      />
     </div>
   );
 };

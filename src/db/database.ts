@@ -290,6 +290,21 @@ export function initSchemaAndSeed() {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS demo_requests (
+      id TEXT PRIMARY KEY,
+      full_name TEXT NOT NULL,
+      work_email TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      organization TEXT NOT NULL,
+      role TEXT NOT NULL,
+      fleet_size TEXT NOT NULL,
+      preferred_contact TEXT NOT NULL,
+      selected_options TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
+      source_path TEXT NOT NULL DEFAULT '/',
+      created_at TEXT NOT NULL
+    );
+
     DROP TABLE IF EXISTS campaign_leads;
   `);
 
@@ -339,23 +354,6 @@ export function initSchemaAndSeed() {
 
   const existingHospital = db.prepare('SELECT id FROM hospitals LIMIT 1').get();
   if (existingHospital) {
-    const targetEmail = 'krishnadigitalai@gmail.com';
-    const existingTarget = db
-      .prepare(`SELECT id, role FROM users WHERE lower(email) = lower(?)`)
-      .get(targetEmail) as { id: string; role: string } | undefined;
-    if (existingTarget) {
-      if (existingTarget.role !== 'SUPER_ADMIN') {
-        db.prepare(`UPDATE users SET role = 'SUPER_ADMIN', active = 1 WHERE id = ?`).run(existingTarget.id);
-      }
-    } else {
-      const superRow = db
-        .prepare(`SELECT password_hash FROM users WHERE role = 'SUPER_ADMIN' AND password_hash != '' LIMIT 1`)
-        .get() as { password_hash: string } | undefined;
-      db.prepare(
-        `INSERT INTO users (id, email, name, role, password_hash, department_id, vendor_id, active, created_at)
-         VALUES (?, ?, 'Krishna (Super Admin)', 'SUPER_ADMIN', ?, NULL, NULL, 1, ?)`
-      ).run(`usr-super-${Date.now().toString(36)}`, targetEmail, superRow?.password_hash ?? '', new Date().toISOString());
-    }
     return;
   }
 
@@ -420,7 +418,7 @@ export function initSchemaAndSeed() {
 
   // 6 Role Users (password_hash left empty until workspace claim/bootstrap or admin creation)
   const users = [
-    ['usr-super', 'krishnadigitalai@gmail.com', 'Krishna (Super Admin)', 'SUPER_ADMIN', null, null],
+    ['usr-super', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', null, null],
     ['usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', null, null],
     ['usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', 'dept-icu', null],
     ['usr-admin', 'admin.exec@sunmedx.org', 'Dr. Suresh Menon (Medical Dir.)', 'HOSPITAL_ADMIN', null, null],

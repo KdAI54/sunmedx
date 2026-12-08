@@ -45,6 +45,20 @@ interface StoredUser extends AuthUser {
   createdAt: string;
 }
 
+interface DemoRequestRecord {
+  id: string;
+  fullName: string;
+  workEmail: string;
+  phone: string;
+  organization: string;
+  role: string;
+  fleetSize: string;
+  preferredContact: string;
+  selectedOptions: string[];
+  notes: string;
+  createdAt: string;
+}
+
 interface StaticStore {
   version: number;
   workspaceClaimed: boolean;
@@ -64,6 +78,7 @@ interface StaticStore {
   complianceRecords: ComplianceRecord[];
   notifications: NotificationItem[];
   scheduledReports: ScheduledReport[];
+  demoRequests: DemoRequestRecord[];
 }
 
 export class StaticApiError extends Error {
@@ -222,7 +237,7 @@ function createInitialStore(): StaticStore {
   ];
 
   const users: StoredUser[] = [
-    { id: 'usr-super', email: 'krishnadigitalai@gmail.com', name: 'Krishna (Super Admin)', role: 'SUPER_ADMIN', departmentId: null, vendorId: null, passwordHash: '', active: true, createdAt: nowIso },
+    { id: 'usr-super', email: 'admin@sunmedx.org', name: 'Workspace Super Admin', role: 'SUPER_ADMIN', departmentId: null, vendorId: null, passwordHash: '', active: true, createdAt: nowIso },
     { id: 'usr-head', email: 'bme.head@sunmedx.org', name: 'Ananya Sharma (BME Head)', role: 'BME_HEAD', departmentId: null, vendorId: null, passwordHash: '', active: true, createdAt: nowIso },
     { id: 'usr-tech', email: 'tech@sunmedx.org', name: 'Rajesh Patel (Sr. BME Tech)', role: 'BME_TECHNICIAN', departmentId: 'dept-icu', vendorId: null, passwordHash: '', active: true, createdAt: nowIso },
     { id: 'usr-admin', email: 'admin.exec@sunmedx.org', name: 'Dr. Suresh Menon (Medical Dir.)', role: 'HOSPITAL_ADMIN', departmentId: null, vendorId: null, passwordHash: '', active: true, createdAt: nowIso },
@@ -544,6 +559,7 @@ function createInitialStore(): StaticStore {
     complianceRecords,
     notifications,
     scheduledReports,
+    demoRequests: [],
   };
 }
 
@@ -555,6 +571,9 @@ function loadStore(): StaticStore {
       if (raw) {
         const parsed = JSON.parse(raw) as StaticStore;
         if (parsed && parsed.version === 1 && Array.isArray(parsed.assets)) {
+          if (!Array.isArray(parsed.demoRequests)) {
+            parsed.demoRequests = [];
+          }
           memoryStore = parsed;
           return memoryStore;
         }
@@ -852,14 +871,9 @@ export async function handleStaticApiRequest<T = unknown>(
   }
 
   if (method === 'GET' && apiPath === '/auth/status') {
-    const rolesSummary = store.users
-      .filter((u) => u.active)
-      .sort((a, b) => a.role.localeCompare(b.role))
-      .map((u) => ({ email: u.email, name: u.name, role: u.role }));
     return {
       bootstrapped: store.workspaceClaimed,
       envPasscodeConfigured: false,
-      rolesSummary,
     } as T;
   }
 
@@ -868,23 +882,35 @@ export async function handleStaticApiRequest<T = unknown>(
       throw new StaticApiError(409, 'Workspace has already been claimed. Please sign in.');
     }
     const b = (body || {}) as { password?: string; email?: string };
-    if (typeof b.password !== 'string' || b.password.length < 8) {
-      throw new StaticApiError(400, 'Password must be at least 8 characters long.');
+    const cleanEmail = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailPattern.test(cleanEmail) || cleanEmail.length > 160) {
+      throw new StaticApiError(400, 'Enter a valid administrator email address.');
+    }
+    if (
+      typeof b.password !== 'string' ||
+      b.password.length < 8 ||
+      b.password.length > 128 ||
+      !/[A-Za-z]/.test(b.password) ||
+      !/\d/.test(b.password)
+    ) {
+      throw new StaticApiError(
+        400,
+        'Passcode must be 8-128 characters and include at least one letter and one number.'
+      );
     }
     const hash = await hashPassword(b.password);
-    for (const u of store.users) {
-      if (!u.passwordHash) u.passwordHash = hash;
-    }
-    const targetEmail =
-      typeof b.email === 'string' && b.email.includes('@')
-        ? b.email.trim().toLowerCase()
-        : 'krishnadigitalai@gmail.com';
-    let user = store.users.find((u) => u.email.toLowerCase() === targetEmail);
-    if (!user) {
+    let user = store.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (user) {
+      user.passwordHash = hash;
+      user.role = 'SUPER_ADMIN';
+      user.active = true;
+    } else {
+      const derivedName = cleanEmail.split('@')[0].slice(0, 40) || 'Workspace Admin';
       user = {
         id: randomId('usr'),
-        email: targetEmail,
-        name: 'Krishna (Super Admin)',
+        email: cleanEmail,
+        name: `${derivedName} (Super Admin)`,
         role: 'SUPER_ADMIN',
         departmentId: null,
         vendorId: null,
@@ -919,7 +945,7 @@ export async function handleStaticApiRequest<T = unknown>(
     const cleanEmail = b.email.trim().toLowerCase();
     const user = store.users.find((u) => u.email.toLowerCase() === cleanEmail);
     if (!user || !user.active) {
-      throw new StaticApiError(401, 'Invalid credentials.');
+      throw new StaticApiError(401, 'Invalid email or password.');
     }
     const valid = await verifyPassword(b.password, user.passwordHash);
     if (!valid) {
@@ -939,8 +965,111 @@ export async function handleStaticApiRequest<T = unknown>(
     } as T;
   }
 
+  if (method === 'POST' && apiPath === '/demo-requests') {
+    const b = (body || {}) as Record<string, unknown>;
+    if (typeof b.website === 'string' && b.website.trim().length > 0) {
+      return {
+        ok: true,
+        referenceId: `DEMO-${randomId('req').toUpperCase()}`,
+        submittedAt: new Date().toISOString(),
+      } as T;
+    }
+
+    const allowedRoles = new Set([
+      'BME_HEAD',
+      'BIOMEDICAL_ENGINEER',
+      'HOSPITAL_ADMIN',
+      'QUALITY_COMPLIANCE',
+      'CLINICAL_OPS',
+      'VENDOR_PARTNER',
+      'IT_SECURITY',
+    ]);
+    const allowedFleet = new Set(['UNDER_100', '100_500', '500_2000', '2000_PLUS']);
+    const allowedContact = new Set(['LIVE_DEMO', 'AUDIT_WALKTHROUGH', 'SECURITY_REVIEW', 'ENTERPRISE_QUOTE']);
+    const allowedOptions = new Set([
+      'NABH_JCI_AUDIT',
+      'PREDICTIVE_PM',
+      'CALIBRATION_LOCKOUT',
+      'CAPA_WORK_ORDERS',
+      'VENDOR_AMC_PORTAL',
+      'API_HL7_INTEGRATION',
+    ]);
+
+    const fullName = typeof b.fullName === 'string' ? b.fullName.trim() : '';
+    const workEmail = typeof b.workEmail === 'string' ? b.workEmail.trim().toLowerCase() : '';
+    const phone = typeof b.phone === 'string' ? b.phone.trim() : '';
+    const organization = typeof b.organization === 'string' ? b.organization.trim() : '';
+    const role = typeof b.role === 'string' ? b.role.trim() : '';
+    const fleetSize = typeof b.fleetSize === 'string' ? b.fleetSize.trim() : '100_500';
+    const preferredContact = typeof b.preferredContact === 'string' ? b.preferredContact.trim() : 'LIVE_DEMO';
+    const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 1000) : '';
+    const selectedOptions = Array.isArray(b.selectedOptions)
+      ? b.selectedOptions
+          .filter((opt): opt is string => typeof opt === 'string' && allowedOptions.has(opt))
+          .slice(0, 6)
+      : [];
+
+    if (fullName.length < 2 || fullName.length > 120) {
+      throw new StaticApiError(400, 'Please enter your full name (2-120 characters).');
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(workEmail) || workEmail.length > 160) {
+      throw new StaticApiError(400, 'Please enter a valid work or institutional email address.');
+    }
+    if (organization.length < 2 || organization.length > 160) {
+      throw new StaticApiError(400, 'Please enter your hospital or organization name.');
+    }
+    if (!allowedRoles.has(role)) {
+      throw new StaticApiError(400, 'Please select your clinical or engineering role.');
+    }
+    if (!allowedFleet.has(fleetSize)) {
+      throw new StaticApiError(400, 'Please select an asset fleet size range.');
+    }
+    if (!allowedContact.has(preferredContact)) {
+      throw new StaticApiError(400, 'Please select a consultation option.');
+    }
+    if (phone && (phone.length > 32 || !/^[+\d()\s.-]{6,32}$/.test(phone))) {
+      throw new StaticApiError(400, 'Please provide a valid phone number or leave it blank.');
+    }
+
+    const id = randomId('demo');
+    const createdAt = new Date().toISOString();
+    store.demoRequests.unshift({
+      id,
+      fullName,
+      workEmail,
+      phone,
+      organization,
+      role,
+      fleetSize,
+      preferredContact,
+      selectedOptions,
+      notes,
+      createdAt,
+    });
+    addNotification(store, {
+      title: 'New Demo Consultation Requested',
+      message: `${fullName} (${role}) from ${organization} requested ${preferredContact.replace(/_/g, ' ')}.`,
+      severity: 'INFO',
+      channel: 'EMAIL',
+      targetRole: 'BME_HEAD',
+      entityType: 'demo_request',
+      entityId: id,
+    });
+    saveStore(store);
+    return {
+      ok: true,
+      referenceId: id.toUpperCase(),
+      submittedAt: createdAt,
+    } as T;
+  }
+
   // Protected routes
   const authUser = requireAuthUser(store, token);
+
+  if (method === 'GET' && apiPath === '/demo-requests') {
+    requireRole(authUser, 'SUPER_ADMIN', 'BME_HEAD');
+    return [...store.demoRequests] as T;
+  }
 
   if (method === 'GET' && apiPath === '/auth/me') {
     return {

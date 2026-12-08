@@ -9,6 +9,7 @@ import { CalibrationPage } from './pages/CalibrationPage';
 import { CompliancePage } from './pages/CompliancePage';
 import { ContractsAndVendorPage } from './pages/ContractsAndVendorPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { PreventiveMaintenancePage } from './pages/PreventiveMaintenancePage';
 import { WorkOrderDetailPage, WorkOrderNewPage } from './pages/WorkOrderDetailPage';
@@ -20,7 +21,16 @@ const RouterView: React.FC = () => {
   const cleanRoute = route.split('?')[0].split('#')[0];
 
   if (!user) {
-    return <LoginPage />;
+    if (cleanRoute === '/login') {
+      return <LoginPage />;
+    }
+    if (cleanRoute === '/privacy') {
+      return <LandingPage initialLegalDoc="privacy" />;
+    }
+    if (cleanRoute === '/terms') {
+      return <LandingPage initialLegalDoc="terms" />;
+    }
+    return <LandingPage />;
   }
 
   if (cleanRoute === '/' || cleanRoute === '/login') {

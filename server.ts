@@ -280,13 +280,73 @@ async function startServer() {
   }, 5 * 60 * 1000);
 
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '6mb' }));
+
+  // Baseline security headers (omit X-Frame-Options because preview runs in an iframe)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    next();
+  });
+
+  // Simple per-IP in-memory rate limiter for auth and public form endpoints
+  const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+  const createRateLimiter = (bucketPrefix: string, maxRequests: number, windowMs: number) => {
+    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const forwarded = req.headers['x-forwarded-for'];
+      const clientIp = (typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : req.ip) || 'unknown';
+      const key = `${bucketPrefix}:${clientIp}`;
+      const now = Date.now();
+      const entry = rateLimitBuckets.get(key);
+      if (!entry || now > entry.resetAt) {
+        rateLimitBuckets.set(key, { count: 1, resetAt: now + windowMs });
+        return next();
+      }
+      entry.count += 1;
+      if (entry.count > maxRequests) {
+        const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+        res.setHeader('Retry-After', String(retryAfterSec));
+        return res.status(429).json({ error: 'Too many requests. Please wait a few minutes and try again.' });
+      }
+      return next();
+    };
+  };
+
+  const authRateLimiter = createRateLimiter('auth', 15, 15 * 60 * 1000);
+  const demoRateLimiter = createRateLimiter('demo', 10, 15 * 60 * 1000);
+
+  const allowedCorsOrigins = new Set<string>(
+    (process.env.CORS_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  if (process.env.APP_URL) {
+    try {
+      allowedCorsOrigins.add(new URL(process.env.APP_URL).origin);
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
 
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
+      let isAllowed = allowedCorsOrigins.has(origin);
+      if (!isAllowed && req.headers.host) {
+        try {
+          isAllowed = new URL(origin).host === req.headers.host;
+        } catch {
+          isAllowed = false;
+        }
+      }
+      if (isAllowed) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      }
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -303,23 +363,19 @@ async function startServer() {
     res.json(openApiSpec);
   });
 
-  // Auth status & bootstrap
+  // Auth status & bootstrap (never expose user emails or staff directory publicly)
   api.get('/auth/status', (_req, res) => {
     const claimedRow = db
       .prepare(`SELECT value FROM app_config WHERE key = 'workspace_claimed'`)
       .get() as { value: string } | undefined;
     const envPasscodeConfigured = Boolean(process.env.SUNMEDX_ADMIN_PASSCODE?.trim());
-    const users = db
-      .prepare(`SELECT email, name, role FROM users WHERE active = 1 ORDER BY role`)
-      .all() as Array<{ email: string; name: string; role: UserRole }>;
     res.json({
       bootstrapped: claimedRow?.value === '1',
       envPasscodeConfigured,
-      rolesSummary: users,
     });
   });
 
-  api.post('/auth/bootstrap', (req, res) => {
+  api.post('/auth/bootstrap', authRateLimiter, (req, res) => {
     const envPasscode = process.env.SUNMEDX_ADMIN_PASSCODE?.trim();
     if (envPasscode) {
       return res.status(403).json({ error: 'Workspace passcode is managed via environment configuration.' });
@@ -332,14 +388,24 @@ async function startServer() {
     }
 
     const { password, email } = req.body as { password?: string; email?: string };
-    if (typeof password !== 'string' || password.length < 8) {
-      return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
+    const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!cleanEmail || !emailPattern.test(cleanEmail) || cleanEmail.length > 160) {
+      return res.status(400).json({ error: 'Enter a valid administrator email address.' });
+    }
+    if (
+      typeof password !== 'string' ||
+      password.length < 8 ||
+      password.length > 128 ||
+      !/[A-Za-z]/.test(password) ||
+      !/\d/.test(password)
+    ) {
+      return res.status(400).json({
+        error: 'Passcode must be 8-128 characters and include at least one letter and one number.',
+      });
     }
 
     const hash = hashPassword(password);
-    const targetEmail = (typeof email === 'string' && email.includes('@'))
-      ? email.trim().toLowerCase()
-      : 'krishnadigitalai@gmail.com';
 
     db.exec('BEGIN');
     try {
@@ -351,11 +417,9 @@ async function startServer() {
         return res.status(409).json({ error: 'Workspace already claimed.' });
       }
 
-      // Apply claimed workspace password hash to seeded role accounts so all roles can sign in securely
-      db.prepare(`UPDATE users SET password_hash = ? WHERE password_hash = ''`).run(hash);
       let userRow = db
-        .prepare(`SELECT id, email, name, role, department_id, vendor_id FROM users WHERE email = ?`)
-        .get(targetEmail) as
+        .prepare(`SELECT id, email, name, role, department_id, vendor_id FROM users WHERE lower(email) = lower(?)`)
+        .get(cleanEmail) as
         | {
             id: string;
             email: string;
@@ -366,16 +430,24 @@ async function startServer() {
           }
         | undefined;
 
-      if (!userRow) {
+      if (userRow) {
+        // Claim only the matching administrator record — never overwrite unrelated seeded accounts
+        db.prepare(`UPDATE users SET password_hash = ?, role = 'SUPER_ADMIN', active = 1 WHERE id = ?`).run(
+          hash,
+          userRow.id
+        );
+        userRow.role = 'SUPER_ADMIN';
+      } else {
         const newId = `usr-${crypto.randomUUID().slice(0, 8)}`;
+        const derivedName = cleanEmail.split('@')[0].slice(0, 40) || 'Workspace Admin';
         db.prepare(
           `INSERT INTO users (id, email, name, role, password_hash, department_id, vendor_id, active, created_at)
            VALUES (?, ?, ?, 'SUPER_ADMIN', ?, NULL, NULL, 1, ?)`
-        ).run(newId, targetEmail, 'Krishna (Super Admin)', hash, new Date().toISOString());
+        ).run(newId, cleanEmail, `${derivedName} (Super Admin)`, hash, new Date().toISOString());
         userRow = {
           id: newId,
-          email: targetEmail,
-          name: 'Krishna (Super Admin)',
+          email: cleanEmail,
+          name: `${derivedName} (Super Admin)`,
           role: 'SUPER_ADMIN',
           department_id: null,
           vendor_id: null,
@@ -404,7 +476,7 @@ async function startServer() {
     }
   });
 
-  api.post('/auth/login', (req, res) => {
+  api.post('/auth/login', authRateLimiter, (req, res) => {
     const { email, password } = req.body as { email?: string; password?: string };
     if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ error: 'Email and password are required.' });
@@ -429,7 +501,7 @@ async function startServer() {
       | undefined;
 
     if (!row || row.active !== 1) {
-      return res.status(401).json({ error: 'Invalid credentials.' });
+      return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
     const envPasscode = process.env.SUNMEDX_ADMIN_PASSCODE?.trim();
@@ -465,6 +537,133 @@ async function startServer() {
 
   api.get('/auth/me', requireAuth, (req: AuthenticatedRequest, res) => {
     res.json({ user: req.user });
+  });
+
+  // Public Medical-Grade Demo & Contact Request Endpoint (rate-limited + validated + honeypot-protected)
+  const ALLOWED_DEMO_ROLES = new Set([
+    'BME_HEAD',
+    'BIOMEDICAL_ENGINEER',
+    'HOSPITAL_ADMIN',
+    'QUALITY_COMPLIANCE',
+    'CLINICAL_OPS',
+    'VENDOR_PARTNER',
+    'IT_SECURITY',
+  ]);
+  const ALLOWED_FLEET_SIZES = new Set(['UNDER_100', '100_500', '500_2000', '2000_PLUS']);
+  const ALLOWED_CONTACT_MODES = new Set([
+    'LIVE_DEMO',
+    'AUDIT_WALKTHROUGH',
+    'SECURITY_REVIEW',
+    'ENTERPRISE_QUOTE',
+  ]);
+  const ALLOWED_DEMO_OPTIONS = new Set([
+    'NABH_JCI_AUDIT',
+    'PREDICTIVE_PM',
+    'CALIBRATION_LOCKOUT',
+    'CAPA_WORK_ORDERS',
+    'VENDOR_AMC_PORTAL',
+    'API_HL7_INTEGRATION',
+  ]);
+
+  api.post('/demo-requests', demoRateLimiter, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    // Silent bot trap
+    if (typeof body.website === 'string' && body.website.trim().length > 0) {
+      return res.status(201).json({
+        ok: true,
+        referenceId: `DEMO-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
+        submittedAt: new Date().toISOString(),
+      });
+    }
+
+    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+    const workEmail = typeof body.workEmail === 'string' ? body.workEmail.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    const organization = typeof body.organization === 'string' ? body.organization.trim() : '';
+    const role = typeof body.role === 'string' ? body.role.trim() : '';
+    const fleetSize = typeof body.fleetSize === 'string' ? body.fleetSize.trim() : '100_500';
+    const preferredContact = typeof body.preferredContact === 'string' ? body.preferredContact.trim() : 'LIVE_DEMO';
+    const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) : '';
+    const rawOptions = Array.isArray(body.selectedOptions) ? body.selectedOptions : [];
+    const selectedOptions = rawOptions
+      .filter((opt): opt is string => typeof opt === 'string' && ALLOWED_DEMO_OPTIONS.has(opt))
+      .slice(0, 6);
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (fullName.length < 2 || fullName.length > 120) {
+      return res.status(400).json({ error: 'Please enter your full name (2-120 characters).' });
+    }
+    if (!emailRegex.test(workEmail) || workEmail.length > 160) {
+      return res.status(400).json({ error: 'Please enter a valid work or institutional email address.' });
+    }
+    if (organization.length < 2 || organization.length > 160) {
+      return res.status(400).json({ error: 'Please enter your hospital or organization name.' });
+    }
+    if (!ALLOWED_DEMO_ROLES.has(role)) {
+      return res.status(400).json({ error: 'Please select your clinical or engineering role.' });
+    }
+    if (!ALLOWED_FLEET_SIZES.has(fleetSize)) {
+      return res.status(400).json({ error: 'Please select an asset fleet size range.' });
+    }
+    if (!ALLOWED_CONTACT_MODES.has(preferredContact)) {
+      return res.status(400).json({ error: 'Please select a consultation option.' });
+    }
+    if (phone && (phone.length > 32 || !/^[+\d()\s.-]{6,32}$/.test(phone))) {
+      return res.status(400).json({ error: 'Please provide a valid phone number or leave it blank.' });
+    }
+
+    const id = `demo-${crypto.randomUUID().slice(0, 8)}`;
+    const nowIso = new Date().toISOString();
+    db.prepare(
+      `INSERT INTO demo_requests (id, full_name, work_email, phone, organization, role, fleet_size, preferred_contact, selected_options, notes, source_path, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      fullName,
+      workEmail,
+      phone,
+      organization,
+      role,
+      fleetSize,
+      preferredContact,
+      JSON.stringify(selectedOptions),
+      notes,
+      '/',
+      nowIso
+    );
+
+    createNotification({
+      title: 'New Demo Consultation Requested',
+      message: `${fullName} (${role}) from ${organization} requested ${preferredContact.replace(/_/g, ' ')}.`,
+      severity: 'INFO',
+      channel: 'EMAIL',
+      targetRole: 'BME_HEAD',
+      entityType: 'demo_request',
+      entityId: id,
+    });
+
+    return res.status(201).json({
+      ok: true,
+      referenceId: id.toUpperCase(),
+      submittedAt: nowIso,
+    });
+  });
+
+  api.get('/demo-requests', requireAuth, requireRole('SUPER_ADMIN', 'BME_HEAD'), (_req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT id, full_name as fullName, work_email as workEmail, phone, organization, role,
+                fleet_size as fleetSize, preferred_contact as preferredContact,
+                selected_options as selectedOptions, notes, created_at as createdAt
+         FROM demo_requests ORDER BY created_at DESC LIMIT 100`
+      )
+      .all() as Array<Record<string, unknown>>;
+    res.json(
+      rows.map((r) => ({
+        ...r,
+        selectedOptions: JSON.parse(String(r.selectedOptions || '[]')),
+      }))
+    );
   });
 
   // Reference Data
@@ -2570,15 +2769,34 @@ async function startServer() {
 
   // Vite middleware in dev, static dist in prod
   if (process.env.NODE_ENV !== 'production') {
-    const hmrDisabled = process.env.DISABLE_HMR === 'true';
+    const hmrEnabled = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: hmrDisabled ? false : undefined,
-        ...(hmrDisabled ? {} : { ws: { server: httpServer } }),
+        allowedHosts: true,
+        hmr: hmrEnabled ? { server: httpServer } : false,
+        ws: hmrEnabled ? { server: httpServer } : false,
+        watch: hmrEnabled ? {} : null,
       },
       appType: 'spa',
     });
+    if (!hmrEnabled) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed) return next();
+          const code = transformed.code.replace(
+            /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+            'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });'
+          );
+          res.setHeader('Content-Type', 'application/javascript');
+          res.setHeader('Cache-Control', 'no-cache');
+          return res.send(code);
+        } catch (err) {
+          return next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
