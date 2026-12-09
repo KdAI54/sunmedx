@@ -14,13 +14,23 @@ export interface CreateApiAppOptions extends PublicPlatformOptions {
 export function createApiApp(options: CreateApiAppOptions) {
   const root = new Hono<{ Variables: ApiContextVars }>();
 
-  // Inject runtime bindings (Cloudflare D1/R2 or Node SQLite/local disk)
+  // Inject runtime bindings (Cloudflare D1/R2 or Node SQLite/local disk) and global error guard
   root.use('*', async (c, next) => {
-    const bindings = options.resolveBindings(c.env);
-    c.set('db', bindings.db);
-    c.set('store', bindings.store);
-    c.set('env', bindings.env);
-    await next();
+    try {
+      const bindings = options.resolveBindings(c.env);
+      c.set('db', bindings.db);
+      c.set('store', bindings.store);
+      c.set('env', bindings.env);
+      await next();
+    } catch (err) {
+      console.error('Unhandled API Error:', err);
+      return c.json(
+        {
+          error: err instanceof Error ? err.message : 'Internal Server Error',
+        },
+        500
+      );
+    }
   });
 
   // Baseline security headers & origin-aware CORS
