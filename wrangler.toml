@@ -14,9 +14,11 @@ run_worker_first = ["/api/*"]
 APP_URL = "https://demo.sunmedx.sbs"
 CORS_ALLOWED_ORIGINS = "https://demo.sunmedx.sbs,https://sunmedx.sbs"
 
-# Cloudflare D1 database binding (auto-provisions if omitted, or paste your existing database_id)
+# Cloudflare D1 database binding (provisioned in Cloudflare account)
 [[d1_databases]]
 binding = "DB"
+database_name = "sunmedx-cmms-db"
+database_id = "716462c7-5a41-4973-a42f-ab3d7074a7c3"
 migrations_dir = "migrations"
 
 # Cloudflare R2 bucket binding (create bucket "sunmedx-media" in Cloudflare R2 dashboard)
