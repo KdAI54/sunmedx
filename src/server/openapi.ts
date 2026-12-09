@@ -70,5 +70,58 @@ export const openApiSpec = {
     '/dashboard/kpis': {
       get: { summary: 'Calculate MTBF, MTTR, PM compliance rate, fleet ageing & technician KPIs', responses: { '200': { description: 'KPI dashboard payload' } } },
     },
+    '/demo-requests': {
+      post: { summary: 'Submit landing page Book a Demo & Contact inquiry (public, rate-limited)', security: [], responses: { '201': { description: 'Lead reference confirmation' } } },
+      get: { summary: 'List SaaS purchase leads (SUPER_ADMIN only)', responses: { '200': { description: 'Leads list & summary' } } },
+    },
+    '/demo-requests/{id}': {
+      get: { summary: 'Get lead profile and follow-up timeline notes (SUPER_ADMIN only)', responses: { '200': { description: 'Lead detail & notes' } } },
+      patch: { summary: 'Update lead pipeline status or assigned owner (SUPER_ADMIN only)', responses: { '200': { description: 'Updated lead' } } },
+    },
+    '/demo-requests/{id}/notes': {
+      post: { summary: 'Add timestamped follow-up note to lead timeline (SUPER_ADMIN only)', responses: { '201': { description: 'Created follow-up note' } } },
+    },
+    '/demo-requests/{id}/resend-alert': {
+      post: { summary: 'Retry instant email alert dispatch for an inbound lead (SUPER_ADMIN only)', responses: { '200': { description: 'Updated alert delivery state' } } },
+    },
+    '/branding/resolve': {
+      get: { summary: 'Resolve white-label branding by custom domain', security: [], responses: { '200': { description: 'Tenant branding payload' } } },
+    },
+    '/platform/overview': {
+      get: { summary: 'SaaS Super Admin overview metrics, clients, plans, invoices & gateway config', responses: { '200': { description: 'Platform overview' } } },
+    },
+    '/platform/clients': {
+      post: { summary: 'Provision new white-label SaaS hospital client (SUPER_ADMIN only)', responses: { '201': { description: 'Created SaaS client' } } },
+    },
+    '/platform/leads/{id}/convert': {
+      post: { summary: 'Convert inbound purchase lead into a white-label SaaS client tenant', responses: { '201': { description: 'Converted client & updated lead' } } },
+    },
+    '/platform/clients/{id}/branding': {
+      put: { summary: 'Update white-label brand name, logo, colors, and custom domain', responses: { '200': { description: 'Updated branding' } } },
+    },
+    '/platform/clients/{id}/rbac': {
+      put: { summary: 'Update tenant RBAC role allow-list, module access, and asset/user quotas', responses: { '200': { description: 'Updated RBAC policy' } } },
+    },
+    '/platform/plans': {
+      post: { summary: 'Create SaaS subscription tier', responses: { '201': { description: 'Created plan' } } },
+    },
+    '/platform/plans/{id}': {
+      put: { summary: 'Update SaaS subscription tier pricing and limits', responses: { '200': { description: 'Updated plan' } } },
+    },
+    '/platform/gateways': {
+      put: { summary: 'Configure Razorpay and Stripe gateway modes and currencies', responses: { '200': { description: 'Updated gateway settings' } } },
+    },
+    '/platform/billing/checkout': {
+      post: { summary: 'Create Razorpay order or Stripe checkout session invoice for a client', responses: { '201': { description: 'Generated checkout order & invoice' } } },
+    },
+    '/platform/billing/invoices/{id}/mark-paid': {
+      post: { summary: 'Mark SaaS subscription invoice paid and activate tenant plan', responses: { '200': { description: 'Paid invoice' } } },
+    },
+    '/webhooks/razorpay': {
+      post: { summary: 'Razorpay HMAC-verified payment capture webhook', security: [], responses: { '200': { description: 'Webhook processed' } } },
+    },
+    '/webhooks/stripe': {
+      post: { summary: 'Stripe HMAC-verified checkout session webhook', security: [], responses: { '200': { description: 'Webhook processed' } } },
+    },
   },
 };

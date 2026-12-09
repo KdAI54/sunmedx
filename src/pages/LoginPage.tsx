@@ -3,7 +3,7 @@ import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldCheck, Sun } from 'lucide-rea
 import { LegalModal, type LegalDocType } from '../components/LegalModal';
 import { SunMedXLogo } from '../components/SunMedXLogo';
 import { useAuth } from '../context/AuthContext';
-import type { AuthUser } from '../types/cmms';
+import type { AuthUser, AuthUserTenantBranding } from '../types/cmms';
 
 interface AuthStatusResponse {
   bootstrapped: boolean;
@@ -20,6 +20,7 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+  const [domainBranding, setDomainBranding] = useState<AuthUserTenantBranding | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +52,18 @@ export const LoginPage: React.FC = () => {
       .finally(() => {
         window.clearTimeout(timer);
       });
+
+    if (typeof window !== 'undefined' && window.location.hostname) {
+      apiFetch<{ branding: AuthUserTenantBranding | null }>(
+        `/branding/resolve?host=${encodeURIComponent(window.location.hostname)}`
+      )
+        .then((res) => {
+          if (active && res?.branding) {
+            setDomainBranding(res.branding);
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       active = false;
@@ -87,12 +100,22 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const endpoint = isClaimMode ? '/auth/bootstrap' : '/auth/login';
-      const data = await apiFetch<{ token: string; user: AuthUser }>(endpoint, {
+      const data = await apiFetch<{
+        token: string;
+        user: AuthUser;
+        tenantBranding?: AuthUserTenantBranding | null;
+      }>(endpoint, {
         method: 'POST',
         body: { email: cleanEmail, password },
       });
-      setSession(data.token, data.user);
-      navigate(data.user.role === 'VENDOR' ? '/vendor-portal' : '/dashboard');
+      setSession(data.token, data.user, data.tenantBranding ?? null);
+      if (data.user.role === 'SUPER_ADMIN') {
+        navigate('/super-admin');
+      } else if (data.user.role === 'VENDOR') {
+        navigate('/vendor-portal');
+      } else {
+        navigate('/dashboard');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
     } finally {
@@ -123,12 +146,18 @@ export const LoginPage: React.FC = () => {
 
       {/* Centered Brand Mark */}
       <div className="mb-7">
-        <SunMedXLogo darkText={!darkMode} subtitle="Biomedical Engineering CMMS" />
+        <SunMedXLogo
+          darkText={!darkMode}
+          brandName={domainBranding?.brandName}
+          logoUrl={domainBranding?.logoUrl}
+          accentColor={domainBranding?.accentColor}
+          subtitle={domainBranding?.brandSubtitle || 'Biomedical Engineering CMMS'}
+        />
       </div>
 
       {/* Clean Single-Card Sign-In */}
       <div className="w-full max-w-[420px] overflow-hidden rounded-xl border border-[#E1E3EA] bg-white shadow-sm dark:border-[#24284A] dark:bg-[#141836]">
-        <div className="h-1 w-full bg-[#211D70]" />
+        <div className="h-1 w-full" style={{ backgroundColor: domainBranding?.primaryColor || '#211D70' }} />
         <div className="p-8">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#211D70] dark:text-[#FBBF24]">
             <Lock className="h-3.5 w-3.5" />

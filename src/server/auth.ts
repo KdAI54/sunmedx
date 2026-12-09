@@ -59,7 +59,7 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
 
   const row = db
     .prepare(
-      `SELECT id, email, name, role, department_id, vendor_id, active FROM users WHERE id = ?`
+      `SELECT id, email, name, role, department_id, vendor_id, active, is_demo FROM users WHERE id = ?`
     )
     .get(payload.sub) as
     | {
@@ -70,6 +70,7 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
         department_id: string | null;
         vendor_id: string | null;
         active: number;
+        is_demo?: number;
       }
     | undefined;
 
@@ -84,6 +85,7 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
     role: row.role,
     departmentId: row.department_id,
     vendorId: row.vendor_id,
+    isDemo: Boolean(row.is_demo),
   };
   next();
 }

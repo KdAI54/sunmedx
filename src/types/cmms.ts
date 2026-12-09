@@ -27,6 +27,7 @@ export interface AuthUser {
   role: UserRole;
   departmentId: string | null;
   vendorId: string | null;
+  isDemo?: boolean;
 }
 
 export interface Hospital {
@@ -309,3 +310,178 @@ export interface ScheduledReport {
   lastRunAt: string | null;
   createdAt: string;
 }
+
+export type LeadStatus =
+  | 'NEW'
+  | 'CONTACTED'
+  | 'QUALIFIED'
+  | 'DEMO_SCHEDULED'
+  | 'CLOSED_WON'
+  | 'ARCHIVED';
+
+export type EmailAlertStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED_UNCONFIGURED';
+
+export type LeadNoteType = 'CREATED' | 'NOTE' | 'STATUS_CHANGE' | 'ASSIGNMENT' | 'EMAIL_RETRY';
+
+export interface LeadNote {
+  id: string;
+  demoRequestId: string;
+  authorName: string;
+  authorRole: string;
+  noteType: LeadNoteType;
+  body: string;
+  createdAt: string;
+}
+
+export interface AuthUserTenantBranding {
+  clientId: string;
+  brandName: string;
+  brandSubtitle: string;
+  logoUrl: string;
+  primaryColor: string;
+  accentColor: string;
+  customDomain: string;
+  enabledModules: string[];
+  allowedRoles: UserRole[];
+}
+
+export interface DemoLead {
+  id: string;
+  fullName: string;
+  workEmail: string;
+  phone: string;
+  organization: string;
+  role: string;
+  fleetSize: string;
+  preferredContact: string;
+  selectedOptions: string[];
+  notes: string;
+  status: LeadStatus;
+  assignedTo: string;
+  emailStatus: EmailAlertStatus;
+  emailError: string;
+  convertedClientId?: string;
+  noteCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LeadsSummary {
+  total: number;
+  newCount: number;
+  qualifiedOrScheduledCount: number;
+  emailsSentCount: number;
+  emailConfigured: boolean;
+}
+
+export interface LeadsListResponse {
+  items: DemoLead[];
+  summary: LeadsSummary;
+}
+
+export interface LeadDetailResponse {
+  lead: DemoLead;
+  timeline: LeadNote[];
+  emailConfigured: boolean;
+}
+
+export type SaasClientStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
+
+export type CmmsModuleKey =
+  | 'ASSETS'
+  | 'WORK_ORDERS'
+  | 'PM'
+  | 'CALIBRATION'
+  | 'CONTRACTS'
+  | 'COMPLIANCE'
+  | 'API_DOCS';
+
+export interface SaasClient {
+  id: string;
+  hospitalId: string;
+  name: string;
+  slug: string;
+  customDomain: string;
+  brandName: string;
+  brandSubtitle: string;
+  logoUrl: string;
+  primaryColor: string;
+  accentColor: string;
+  status: SaasClientStatus;
+  planId: string;
+  planName?: string;
+  maxAssets: number;
+  maxUsers: number;
+  enabledModules: CmmsModuleKey[];
+  allowedRoles: UserRole[];
+  convertedFromLeadId: string;
+  billingEmail: string;
+  renewalDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionPlan {
+  id: string;
+  code: string;
+  name: string;
+  monthlyPriceInr: number;
+  monthlyPriceUsd: number;
+  maxAssets: number;
+  maxUsers: number;
+  whiteLabelEnabled: boolean;
+  features: string[];
+  active: boolean;
+}
+
+export type PaymentGatewayProvider = 'RAZORPAY' | 'STRIPE' | 'BOTH';
+export type PaymentGatewayMode = 'TEST' | 'LIVE';
+export type InvoiceStatus = 'PENDING' | 'PAID' | 'FAILED';
+
+export interface PaymentGatewayConfig {
+  activeProvider: PaymentGatewayProvider;
+  mode: PaymentGatewayMode;
+  defaultCurrency: 'INR' | 'USD';
+  razorpayEnabled: boolean;
+  stripeEnabled: boolean;
+  razorpayUpiEnabled: boolean;
+  razorpayConfigured: boolean;
+  stripeConfigured: boolean;
+  razorpayPublishableId: string;
+  stripePublishableKey: string;
+  updatedAt: string;
+}
+
+export interface SaasInvoice {
+  id: string;
+  clientId: string;
+  clientName?: string;
+  planId: string;
+  planName?: string;
+  gateway: 'RAZORPAY' | 'STRIPE';
+  amount: number;
+  currency: 'INR' | 'USD';
+  status: InvoiceStatus;
+  gatewayOrderId: string;
+  checkoutUrl: string;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformOverviewResponse {
+  metrics: {
+    totalClients: number;
+    activeClients: number;
+    trialClients: number;
+    mrrInr: number;
+    mrrUsd: number;
+    openLeads: number;
+    paidInvoicesCount: number;
+  };
+  clients: SaasClient[];
+  plans: SubscriptionPlan[];
+  invoices: SaasInvoice[];
+  gatewayConfig: PaymentGatewayConfig;
+}
+
+

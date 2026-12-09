@@ -1,7 +1,7 @@
 export interface QueuedMutation {
   id: string;
   path: string;
-  method: 'POST' | 'PUT' | 'DELETE';
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body: unknown;
   queuedAt: string;
 }
@@ -10,7 +10,7 @@ const memoryQueue: QueuedMutation[] = [];
 
 export function enqueueOfflineMutation(
   path: string,
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body: unknown
 ): QueuedMutation {
   const item: QueuedMutation = {

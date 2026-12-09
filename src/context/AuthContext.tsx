@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { AuthUser } from '../types/cmms';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { AuthUser, AuthUserTenantBranding, SaasClient } from '../types/cmms';
 import {
   enqueueOfflineMutation,
   flushOfflineMutations,
@@ -15,14 +15,19 @@ interface AuthContextValue {
   route: string;
   darkMode: boolean;
   queuedCount: number;
+  tenantBranding: AuthUserTenantBranding | null;
+  previewClient: SaasClient | null;
+  activeBranding: AuthUserTenantBranding | null;
   navigate: (to: string) => void;
   toggleDarkMode: () => void;
-  setSession: (token: string, user: AuthUser) => void;
-  logout: () => void;
+  setSession: (token: string, user: AuthUser, tenantBranding?: AuthUserTenantBranding | null) => void;
+  startTenantPreview: (client: SaasClient) => void;
+  exitTenantPreview: () => void;
+  logout: (redirectTo?: string) => void;
   apiFetch: <T = unknown>(
     path: string,
     options?: {
-      method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+      method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
       body?: unknown;
       queueWhenOffline?: boolean;
       signal?: AbortSignal;
@@ -35,8 +40,10 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [tenantBranding, setTenantBranding] = useState<AuthUserTenantBranding | null>(null);
+  const [previewClient, setPreviewClient] = useState<SaasClient | null>(null);
   const [route, setRoute] = useState<string>(() =>
-    typeof window !== 'undefined' ? window.location.pathname || '/' : '/'
+    typeof window !== 'undefined' ? `${window.location.pathname || '/'}${window.location.search || ''}` : '/'
   );
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [queuedCount, setQueuedCount] = useState<number>(0);
@@ -46,7 +53,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const onPopState = () => {
-      setRoute(window.location.pathname || '/');
+      setRoute(`${window.location.pathname || '/'}${window.location.search || ''}`);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -56,11 +63,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
+  const activeBranding = useMemo<AuthUserTenantBranding | null>(() => {
+    if (previewClient) {
+      return {
+        clientId: previewClient.id,
+        brandName: previewClient.brandName,
+        brandSubtitle: previewClient.brandSubtitle,
+        logoUrl: previewClient.logoUrl,
+        primaryColor: previewClient.primaryColor,
+        accentColor: previewClient.accentColor,
+        customDomain: previewClient.customDomain,
+        enabledModules: previewClient.enabledModules,
+        allowedRoles: previewClient.allowedRoles,
+      };
+    }
+    if (user?.role === 'SUPER_ADMIN') {
+      return null;
+    }
+    return tenantBranding;
+  }, [previewClient, user?.role, tenantBranding]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--brand-primary', activeBranding?.primaryColor || '#211D70');
+    document.documentElement.style.setProperty('--brand-accent', activeBranding?.accentColor || '#D9232E');
+  }, [activeBranding]);
+
   const navigate = useCallback((to: string) => {
-    const [pathPart, hashPart] = to.split('#');
-    if (to === window.location.pathname + window.location.hash) return;
+    const [pathWithQuery, hashPart] = to.split('#');
+    if (to === window.location.pathname + window.location.search + window.location.hash) return;
     window.history.pushState({}, '', to);
-    setRoute(pathPart || '/');
+    setRoute(pathWithQuery || '/');
     if (hashPart) {
       setTimeout(() => {
         const el = document.getElementById(hashPart);
@@ -77,23 +110,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDarkMode((prev) => !prev);
   }, []);
 
-  const setSession = useCallback((newToken: string, newUser: AuthUser) => {
-    tokenRef.current = newToken;
-    setToken(newToken);
-    setUser(newUser);
+  const setSession = useCallback(
+    (newToken: string, newUser: AuthUser, nextBranding: AuthUserTenantBranding | null = null) => {
+      tokenRef.current = newToken;
+      setToken(newToken);
+      setUser(newUser);
+      setTenantBranding(nextBranding);
+      setPreviewClient(null);
+    },
+    []
+  );
+
+  const startTenantPreview = useCallback((client: SaasClient) => {
+    setPreviewClient(client);
   }, []);
 
-  const logout = useCallback(() => {
-    tokenRef.current = null;
-    setToken(null);
-    setUser(null);
-    navigate('/login');
-  }, [navigate]);
+  const exitTenantPreview = useCallback(() => {
+    setPreviewClient(null);
+  }, []);
+
+  const logout = useCallback(
+    (redirectTo?: string) => {
+      const target = typeof redirectTo === 'string' && redirectTo.startsWith('/') ? redirectTo : '/login';
+      tokenRef.current = null;
+      setToken(null);
+      setUser(null);
+      setTenantBranding(null);
+      setPreviewClient(null);
+      navigate(target);
+    },
+    [navigate]
+  );
 
   const invokeStaticAdapter = useCallback(
     async <T = unknown>(
       relUrl: string,
-      method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       body: unknown
     ): Promise<T> => {
       try {
@@ -103,6 +155,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           tokenRef.current = null;
           setToken(null);
           setUser(null);
+          setTenantBranding(null);
+          setPreviewClient(null);
         }
         throw err;
       }
@@ -114,7 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async <T = unknown>(
       path: string,
       options: {
-        method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+        method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
         body?: unknown;
         queueWhenOffline?: boolean;
         signal?: AbortSignal;
@@ -188,6 +242,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           tokenRef.current = null;
           setToken(null);
           setUser(null);
+          setTenantBranding(null);
+          setPreviewClient(null);
         }
         const errObj = data as { error?: string; code?: string };
         const error = new Error(errObj.error || `Request failed (${res.status})`) as Error & {
@@ -227,9 +283,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         route,
         darkMode,
         queuedCount,
+        tenantBranding,
+        previewClient,
+        activeBranding,
         navigate,
         toggleDarkMode,
         setSession,
+        startTenantPreview,
+        exitTenantPreview,
         logout,
         apiFetch,
       }}

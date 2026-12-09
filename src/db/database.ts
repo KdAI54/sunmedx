@@ -75,6 +75,7 @@ export function initSchemaAndSeed() {
       department_id TEXT,
       vendor_id TEXT REFERENCES vendors(id),
       active INTEGER NOT NULL DEFAULT 1,
+      is_demo INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
 
@@ -302,6 +303,84 @@ export function initSchemaAndSeed() {
       selected_options TEXT NOT NULL DEFAULT '[]',
       notes TEXT NOT NULL DEFAULT '',
       source_path TEXT NOT NULL DEFAULT '/',
+      status TEXT NOT NULL DEFAULT 'NEW',
+      assigned_to TEXT NOT NULL DEFAULT '',
+      email_status TEXT NOT NULL DEFAULT 'PENDING',
+      email_error TEXT NOT NULL DEFAULT '',
+      converted_client_id TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS demo_request_notes (
+      id TEXT PRIMARY KEY,
+      demo_request_id TEXT NOT NULL REFERENCES demo_requests(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL,
+      author_role TEXT NOT NULL,
+      note_type TEXT NOT NULL DEFAULT 'NOTE',
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS subscription_plans (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      monthly_price_inr INTEGER NOT NULL,
+      monthly_price_usd INTEGER NOT NULL,
+      max_assets INTEGER NOT NULL,
+      max_users INTEGER NOT NULL,
+      white_label_enabled INTEGER NOT NULL DEFAULT 0,
+      features TEXT NOT NULL DEFAULT '[]',
+      active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_clients (
+      id TEXT PRIMARY KEY,
+      hospital_id TEXT NOT NULL REFERENCES hospitals(id),
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      custom_domain TEXT NOT NULL DEFAULT '',
+      brand_name TEXT NOT NULL,
+      brand_subtitle TEXT NOT NULL DEFAULT 'Biomedical Engineering CMMS',
+      logo_url TEXT NOT NULL DEFAULT '',
+      primary_color TEXT NOT NULL DEFAULT '#211D70',
+      accent_color TEXT NOT NULL DEFAULT '#D9232E',
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      plan_id TEXT NOT NULL REFERENCES subscription_plans(id),
+      max_assets INTEGER NOT NULL DEFAULT 500,
+      max_users INTEGER NOT NULL DEFAULT 25,
+      enabled_modules TEXT NOT NULL DEFAULT '[]',
+      allowed_roles TEXT NOT NULL DEFAULT '[]',
+      converted_from_lead_id TEXT NOT NULL DEFAULT '',
+      billing_email TEXT NOT NULL DEFAULT '',
+      renewal_date TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS payment_gateway_config (
+      id TEXT PRIMARY KEY,
+      active_provider TEXT NOT NULL DEFAULT 'BOTH',
+      mode TEXT NOT NULL DEFAULT 'TEST',
+      default_currency TEXT NOT NULL DEFAULT 'INR',
+      razorpay_enabled INTEGER NOT NULL DEFAULT 1,
+      stripe_enabled INTEGER NOT NULL DEFAULT 1,
+      razorpay_upi_enabled INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS saas_invoices (
+      id TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL REFERENCES saas_clients(id) ON DELETE CASCADE,
+      plan_id TEXT NOT NULL REFERENCES subscription_plans(id),
+      gateway TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      currency TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      gateway_order_id TEXT NOT NULL DEFAULT '',
+      checkout_url TEXT NOT NULL DEFAULT '',
+      paid_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -352,8 +431,136 @@ export function initSchemaAndSeed() {
     db.exec(`ALTER TABLE pm_executions ADD COLUMN certificate_file_name TEXT`);
   }
 
+  const demoCols = db.prepare(`PRAGMA table_info(demo_requests)`).all() as Array<{ name: string }>;
+  if (!demoCols.some((c) => c.name === 'status')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN status TEXT NOT NULL DEFAULT 'NEW'`);
+  }
+  if (!demoCols.some((c) => c.name === 'assigned_to')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN assigned_to TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!demoCols.some((c) => c.name === 'email_status')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN email_status TEXT NOT NULL DEFAULT 'PENDING'`);
+  }
+  if (!demoCols.some((c) => c.name === 'email_error')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN email_error TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!demoCols.some((c) => c.name === 'updated_at')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!demoCols.some((c) => c.name === 'converted_client_id')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN converted_client_id TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!demoCols.some((c) => c.name === 'demo_account_email')) {
+    db.exec(`ALTER TABLE demo_requests ADD COLUMN demo_account_email TEXT NOT NULL DEFAULT ''`);
+  }
+
+  const userCols = db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === 'is_demo')) {
+    db.exec(`ALTER TABLE users ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0`);
+  }
+
+  const ensureSaasSeedData = () => {
+    const nowIso = new Date().toISOString();
+    const existingPlans = db.prepare(`SELECT COUNT(*) as cnt FROM subscription_plans`).get() as { cnt: number };
+    if (existingPlans.cnt === 0) {
+      const insertPlan = db.prepare(
+        `INSERT INTO subscription_plans (id, code, name, monthly_price_inr, monthly_price_usd, max_assets, max_users, white_label_enabled, features, active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+      );
+      const plans: Array<[string, string, string, number, number, number, number, number, string]> = [
+        [
+          'plan-starter',
+          'STARTER_CLINIC',
+          'Starter Clinic',
+          12500,
+          149,
+          150,
+          10,
+          0,
+          JSON.stringify(['UMDNS Asset Registry', 'Work Orders & QR Tags', 'Calendar PM Schedules']),
+        ],
+        [
+          'plan-pro',
+          'HOSPITAL_PRO',
+          'Tertiary Hospital Pro',
+          39000,
+          449,
+          750,
+          40,
+          1,
+          JSON.stringify(['NABL Calibration Lockout', '5-Why CAPA Gates', 'NABH / JCI Audit Binder', 'Custom Logo & Colors']),
+        ],
+        [
+          'plan-enterprise',
+          'ENTERPRISE_NETWORK',
+          'Multi-Hospital Enterprise',
+          85000,
+          999,
+          3500,
+          150,
+          1,
+          JSON.stringify(['All Compliance Standards', 'Vendor AMC/CMC SLA Portal', 'OpenAPI & HL7 Sync', 'Custom Domain White-Label']),
+        ],
+        [
+          'plan-whitelabel',
+          'WHITE_LABEL_OEM',
+          'White-Label Partner',
+          145000,
+          1799,
+          10000,
+          500,
+          1,
+          JSON.stringify(['Full White-Label Domain', 'Unlimited Role Policies', 'Dedicated Gateway Billing', 'Priority Engineering SLA']),
+        ],
+      ];
+      for (const p of plans) insertPlan.run(...p);
+    }
+
+    const existingGateway = db.prepare(`SELECT id FROM payment_gateway_config WHERE id = 'default'`).get();
+    if (!existingGateway) {
+      db.prepare(
+        `INSERT INTO payment_gateway_config (id, active_provider, mode, default_currency, razorpay_enabled, stripe_enabled, razorpay_upi_enabled, updated_at)
+         VALUES ('default', 'BOTH', 'TEST', 'INR', 1, 1, 1, ?)`
+      ).run(nowIso);
+    }
+
+    const existingHospitalForSaas = db.prepare('SELECT id, name FROM hospitals LIMIT 1').get() as
+      | { id: string; name: string }
+      | undefined;
+    const existingClientCount = db.prepare(`SELECT COUNT(*) as cnt FROM saas_clients`).get() as { cnt: number };
+    if (existingHospitalForSaas && existingClientCount.cnt === 0) {
+      const renewalIso = new Date(Date.now() + 300 * 24 * 60 * 60 * 1000).toISOString();
+      db.prepare(
+        `INSERT INTO saas_clients (
+          id, hospital_id, name, slug, custom_domain, brand_name, brand_subtitle, logo_url,
+          primary_color, accent_color, status, plan_id, max_assets, max_users,
+          enabled_modules, allowed_roles, converted_from_lead_id, billing_email, renewal_date, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, '', '#211D70', '#D9232E', 'ACTIVE', 'plan-enterprise', 3500, 150, ?, ?, '', 'bme.head@sunmedx.org', ?, ?, ?)`
+      ).run(
+        'client-flagship',
+        existingHospitalForSaas.id,
+        existingHospitalForSaas.name,
+        'flagship-mumbai',
+        'cmms.sunmedx-flagship.org',
+        'SunMedX Flagship',
+        'Biomedical Engineering CMMS',
+        JSON.stringify(['ASSETS', 'WORK_ORDERS', 'PM', 'CALIBRATION', 'CONTRACTS', 'COMPLIANCE', 'API_DOCS']),
+        JSON.stringify(['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'VENDOR', 'CALIBRATION_LAB']),
+        renewalIso,
+        nowIso,
+        nowIso
+      );
+
+      db.prepare(
+        `INSERT INTO saas_invoices (id, client_id, plan_id, gateway, amount, currency, status, gateway_order_id, checkout_url, paid_at, created_at)
+         VALUES ('inv-1001', 'client-flagship', 'plan-enterprise', 'RAZORPAY', 85000, 'INR', 'PAID', 'order_rzp_flagship01', '', ?, ?)`
+      ).run(nowIso, nowIso);
+    }
+  };
+
   const existingHospital = db.prepare('SELECT id FROM hospitals LIMIT 1').get();
   if (existingHospital) {
+    ensureSaasSeedData();
     return;
   }
 
@@ -753,4 +960,6 @@ export function initSchemaAndSeed() {
     isoOffsetDays(-3),
     isoOffsetDays(-30)
   );
+
+  ensureSaasSeedData();
 }

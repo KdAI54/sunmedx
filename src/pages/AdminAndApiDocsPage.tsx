@@ -14,7 +14,8 @@ interface UserRow {
 }
 
 export const UsersAdminPage: React.FC = () => {
-  const { apiFetch, user } = useAuth();
+  const { apiFetch, user, previewClient } = useAuth();
+  const inDemoOrTenantView = user?.role !== 'SUPER_ADMIN' || Boolean(previewClient);
   const [users, setUsers] = useState<UserRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState('');
@@ -24,10 +25,13 @@ export const UsersAdminPage: React.FC = () => {
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    apiFetch<UserRow[]>('/users')
-      .then(setUsers)
+    setLoading(true);
+    apiFetch<UserRow[]>(inDemoOrTenantView ? '/users?tenantOnly=1' : '/users')
+      .then((rows) =>
+        setUsers(inDemoOrTenantView ? rows.filter((r) => r.role !== 'SUPER_ADMIN') : rows)
+      )
       .finally(() => setLoading(false));
-  }, [apiFetch]);
+  }, [apiFetch, inDemoOrTenantView]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,14 +58,14 @@ export const UsersAdminPage: React.FC = () => {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-bold text-[#211D70] dark:text-white">
-          RBAC User & Role Access
+          RBAC User &amp; Role Access
         </h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           Manage biomedical engineers, hospital administrators, external NABL labs, and AMC/CMC vendors
         </p>
       </div>
 
-      {user?.role === 'SUPER_ADMIN' && (
+      {user?.role === 'SUPER_ADMIN' && !previewClient && (
         <form
           onSubmit={handleCreate}
           className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-5 sm:grid-cols-5 dark:border-[#24284A] dark:bg-[#141836]"

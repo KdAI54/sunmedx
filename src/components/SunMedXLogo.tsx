@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface SunMedXMarkProps {
   className?: string;
@@ -57,28 +57,71 @@ export const SunMedXLogo: React.FC<{
   compact?: boolean;
   darkText?: boolean;
   subtitle?: string;
-}> = ({ compact = false, darkText = false, subtitle }) => (
-  <div className="inline-flex items-center gap-2.5 shrink-0">
-    <SunMedXMark size={compact ? 32 : 36} />
-    {!compact && (
-      <div className="flex flex-col leading-none">
-        <span
-          className={`font-display text-[17px] font-bold tracking-tight whitespace-nowrap ${
-            darkText ? 'text-[#211D70] dark:text-white' : 'text-white'
-          }`}
-        >
-          SunMed<span className="text-[#D9232E]">X</span>
-        </span>
-        {subtitle && (
-          <span
-            className={`mt-0.5 text-[10px] font-medium tracking-wide whitespace-nowrap ${
-              darkText ? 'text-slate-500 dark:text-slate-400' : 'text-indigo-200/80'
-            }`}
-          >
-            {subtitle}
-          </span>
-        )}
-      </div>
-    )}
-  </div>
-);
+  brandName?: string;
+  logoUrl?: string;
+  accentColor?: string;
+}> = ({
+  compact = false,
+  darkText = false,
+  subtitle,
+  brandName,
+  logoUrl,
+  accentColor = '#D9232E',
+}) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  const trimmedBrand = brandName?.trim() || '';
+  const isCustomBrand = Boolean(trimmedBrand && trimmedBrand !== 'SunMedX');
+  const markSize = compact ? 32 : 36;
+
+  return (
+    <div className="inline-flex items-center gap-2.5 shrink-0 min-w-0">
+      {logoUrl && !imgFailed ? (
+        <img
+          src={logoUrl}
+          alt={trimmedBrand || 'Tenant brand logo'}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          style={{ width: markSize, height: markSize }}
+          className="shrink-0 rounded-lg bg-white/95 object-contain p-0.5"
+        />
+      ) : (
+        <SunMedXMark size={markSize} />
+      )}
+      {!compact && (
+        <div className="flex flex-col leading-none min-w-0">
+          {isCustomBrand ? (
+            <span
+              className={`font-display text-[16px] font-bold tracking-tight truncate max-w-[165px] ${
+                darkText ? 'text-[#211D70] dark:text-white' : 'text-white'
+              }`}
+            >
+              {trimmedBrand}
+            </span>
+          ) : (
+            <span
+              className={`font-display text-[17px] font-bold tracking-tight whitespace-nowrap ${
+                darkText ? 'text-[#211D70] dark:text-white' : 'text-white'
+              }`}
+            >
+              SunMed<span style={{ color: accentColor }}>X</span>
+            </span>
+          )}
+          {subtitle && (
+            <span
+              className={`mt-0.5 text-[10px] font-medium tracking-wide truncate max-w-[165px] ${
+                darkText ? 'text-slate-500 dark:text-slate-400' : 'text-indigo-200/80'
+              }`}
+            >
+              {subtitle}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

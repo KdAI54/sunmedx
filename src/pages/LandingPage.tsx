@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Copy,
   Lock,
   Moon,
   ShieldCheck,
@@ -23,6 +24,11 @@ interface DemoRequestResponse {
   ok: boolean;
   referenceId: string;
   submittedAt: string;
+  demoCredentials?: {
+    email: string;
+    password: string;
+    role: string;
+  };
 }
 
 const ROLE_OPTIONS = [
@@ -46,7 +52,7 @@ const CONSULTATION_OPTIONS = [
   {
     value: 'LIVE_DEMO',
     title: 'Live Guided Demo',
-    detail: '30-min walkthrough with biomedical specialist',
+    detail: 'Instant sandbox login credentials + guided walkthrough',
   },
   {
     value: 'AUDIT_WALKTHROUGH',
@@ -152,6 +158,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<DemoRequestResponse | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const toggleModuleOption = (optionId: string) => {
     setSelectedOptions((prev) =>
@@ -213,11 +220,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
   const resetForm = () => {
     setConfirmation(null);
     setFormError(null);
+    setCopiedCreds(false);
     setFullName('');
     setWorkEmail('');
     setOrganization('');
     setPhone('');
     setNotes('');
+  };
+
+  const handleCopyCredentials = async () => {
+    if (!confirmation?.demoCredentials) return;
+    const text = `Email: ${confirmation.demoCredentials.email}\nPassword: ${confirmation.demoCredentials.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      setTimeout(() => setCopiedCreds(false), 3000);
+    } catch {
+      // clipboard blocked in non-focused context; credentials remain selectable inline
+    }
   };
 
   return (
@@ -645,13 +665,69 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
                         </span>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={resetForm}
-                      className="mt-6 rounded-md border border-[#CACDD8] px-4 py-2 text-xs font-semibold text-[#211D70] hover:bg-slate-50 dark:border-[#2D325A] dark:text-slate-200 dark:hover:bg-[#1E234B]"
-                    >
-                      Submit Another Inquiry
-                    </button>
+
+                    {confirmation.demoCredentials && (
+                      <div className="mt-5 rounded-lg border border-indigo-200 bg-indigo-50/70 p-4 dark:border-[#2D325A] dark:bg-[#0D1025]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#211D70] dark:text-[#FBBF24]">
+                            Your Live Demo Credentials
+                          </span>
+                          <button
+                            type="button"
+                            onClick={handleCopyCredentials}
+                            className="inline-flex items-center gap-1 rounded border border-[#CACDD8] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#211D70] hover:bg-slate-50 dark:border-[#2D325A] dark:bg-[#141836] dark:text-slate-200"
+                          >
+                            <Copy className="h-3 w-3" />
+                            <span>{copiedCreds ? 'Copied' : 'Copy Credentials'}</span>
+                          </button>
+                        </div>
+
+                        <div className="mt-3 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-400">Demo Login Email</span>
+                            <span className="select-all font-mono font-semibold text-[#1A1759] dark:text-white">
+                              {confirmation.demoCredentials.email}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-400">One-Time Password</span>
+                            <span className="select-all font-mono font-semibold text-[#D9232E] dark:text-rose-300">
+                              {confirmation.demoCredentials.password}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-400">Assigned Demo Role</span>
+                            <span className="font-mono text-[11px] font-semibold text-[#211D70] dark:text-indigo-300">
+                              {confirmation.demoCredentials.role}
+                            </span>
+                          </div>
+                        </div>
+
+                        <p className="mt-3 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                          Copy these credentials now—for security, the sign-in form is not pre-filled and this password will not be shown again. Sample data only, with no real clinical or patient records.
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="mt-6 flex flex-wrap items-center gap-3">
+                      {confirmation.demoCredentials && (
+                        <button
+                          type="button"
+                          onClick={() => navigate('/login')}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-[#D9232E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C]"
+                        >
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>Go to Demo Sign In</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={resetForm}
+                        className="rounded-md border border-[#CACDD8] px-4 py-2 text-xs font-semibold text-[#211D70] hover:bg-slate-50 dark:border-[#2D325A] dark:text-slate-200 dark:hover:bg-[#1E234B]"
+                      >
+                        Submit Another Inquiry
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <form onSubmit={handleDemoSubmit} className="space-y-5" noValidate>

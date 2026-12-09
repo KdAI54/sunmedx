@@ -12,13 +12,20 @@ import {
   ClipboardList,
   Code2,
   Cpu,
+  CreditCard,
+  Eye,
   FileText,
   Gauge,
+  Inbox,
+  Layers,
+  LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  Palette,
   Plus,
   Search,
+  Shield,
   ShieldCheck,
   Sun,
   Users,
@@ -26,7 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { NotificationItem, UserRole } from '../types/cmms';
+import type { CmmsModuleKey, NotificationItem, UserRole } from '../types/cmms';
 import { MobileDelayedInstallPrompt, OfflineIndicator, PWAInstallButton } from './PWAInstallBanner';
 import { SunMedXLogo } from './SunMedXLogo';
 
@@ -37,6 +44,7 @@ interface NavGroup {
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     roles: UserRole[];
+    moduleKey?: CmmsModuleKey;
   }>;
 }
 
@@ -75,7 +83,7 @@ const ALL_ROLES: UserRole[] = [
   'SUPER_ADMIN',
 ];
 
-const NAV_GROUPS: NavGroup[] = [
+const HOSPITAL_NAV_GROUPS: NavGroup[] = [
   {
     label: 'Monitor & Analytics',
     items: [
@@ -113,24 +121,28 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Equipment Register',
         icon: Cpu,
         roles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'CALIBRATION_LAB', 'SUPER_ADMIN'],
+        moduleKey: 'ASSETS',
       },
       {
         path: '/work-orders',
         label: 'Work Orders',
         icon: Wrench,
         roles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+        moduleKey: 'WORK_ORDERS',
       },
       {
         path: '/pm',
         label: 'Preventive Maint.',
         icon: CalendarClock,
         roles: ['BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN'],
+        moduleKey: 'PM',
       },
       {
         path: '/calibration',
         label: 'Calibration Lab',
         icon: Gauge,
         roles: ['BME_HEAD', 'BME_TECHNICIAN', 'CALIBRATION_LAB', 'SUPER_ADMIN'],
+        moduleKey: 'CALIBRATION',
       },
     ],
   },
@@ -142,24 +154,28 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'AMC/CMC Contracts',
         icon: ClipboardList,
         roles: ['BME_HEAD', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+        moduleKey: 'CONTRACTS',
       },
       {
         path: '/vendor-portal',
         label: 'Vendor Portal',
         icon: Building2,
         roles: ['VENDOR', 'BME_HEAD', 'SUPER_ADMIN'],
+        moduleKey: 'CONTRACTS',
       },
       {
         path: '/compliance',
         label: 'Compliance',
         icon: ShieldCheck,
         roles: ['BME_HEAD', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+        moduleKey: 'COMPLIANCE',
       },
       {
         path: '/compliance/binder',
         label: 'Audit Binder',
         icon: Award,
         roles: ['BME_HEAD', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
+        moduleKey: 'COMPLIANCE',
       },
     ],
   },
@@ -177,6 +193,73 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'API Explorer',
         icon: Code2,
         roles: ALL_ROLES,
+        moduleKey: 'API_DOCS',
+      },
+    ],
+  },
+];
+
+const SUPER_ADMIN_NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Platform Control',
+    items: [
+      {
+        path: '/super-admin',
+        label: 'SaaS Overview',
+        icon: LayoutDashboard,
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        path: '/super-admin/leads',
+        label: 'Purchase Leads',
+        icon: Inbox,
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        path: '/super-admin/clients',
+        label: 'Clients & White-Label',
+        icon: Palette,
+        roles: ['SUPER_ADMIN'],
+      },
+    ],
+  },
+  {
+    label: 'Access & Billing',
+    items: [
+      {
+        path: '/super-admin/rbac',
+        label: 'Tenant RBAC',
+        icon: Shield,
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        path: '/super-admin/plans',
+        label: 'Subscription Plans',
+        icon: Layers,
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        path: '/super-admin/gateways',
+        label: 'Payment Gateways',
+        icon: CreditCard,
+        roles: ['SUPER_ADMIN'],
+      },
+    ],
+  },
+  {
+    label: 'Platform System',
+    items: [
+      {
+        path: '/users',
+        label: 'Platform Users',
+        icon: Users,
+        roles: ['SUPER_ADMIN'],
+      },
+      {
+        path: '/api-docs',
+        label: 'API Explorer',
+        icon: Code2,
+        roles: ['SUPER_ADMIN'],
       },
     ],
   },
@@ -207,7 +290,19 @@ function formatRoleLabel(role: UserRole): string {
 }
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, route, darkMode, queuedCount, navigate, toggleDarkMode, logout, apiFetch } = useAuth();
+  const {
+    user,
+    route,
+    darkMode,
+    queuedCount,
+    activeBranding,
+    previewClient,
+    exitTenantPreview,
+    navigate,
+    toggleDarkMode,
+    logout,
+    apiFetch,
+  } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -293,8 +388,17 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   const breadcrumbs = formatBreadcrumb(route);
+  const isSuperAdminConsole = user?.role === 'SUPER_ADMIN' && !previewClient;
+  const showDemoBanner =
+    !isSuperAdminConsole &&
+    Boolean(previewClient || user?.isDemo || activeBranding?.clientId === 'client-flagship');
+  const navGroups = isSuperAdminConsole ? SUPER_ADMIN_NAV_GROUPS : HOSPITAL_NAV_GROUPS;
+  const sidebarBg = !isSuperAdminConsole && activeBranding?.primaryColor ? activeBranding.primaryColor : '#1A1759';
+  const activeAccentBg = !isSuperAdminConsole && activeBranding?.accentColor ? activeBranding.accentColor : '#D9232E';
   const canCreateWo =
-    user && ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(user.role);
+    !isSuperAdminConsole &&
+    user &&
+    ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(user.role);
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-[#1A1759] dark:bg-[#0D1025] dark:text-slate-100">
@@ -307,27 +411,48 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
         />
       )}
 
-      {/* Deep Royal Indigo Navigation Rail */}
+      {/* Navigation Rail (Global Platform Indigo or Client White-Label Primary Color) */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-[#2D2880] bg-[#1A1759] text-indigo-100 transition-transform duration-200 ${
+        style={{ backgroundColor: sidebarBg }}
+        className={`no-print fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/10 text-indigo-100 transition-transform duration-200 ${
           collapsed ? 'w-[72px]' : 'w-[256px]'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Sidebar Brand */}
-        <div className="flex h-16 items-center justify-between border-b border-[#2D2880] px-4">
+        <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
           <button
             type="button"
-            onClick={() => navigate(user?.role === 'VENDOR' ? '/vendor-portal' : '/dashboard')}
-            className="flex items-center text-left"
+            onClick={() =>
+              navigate(
+                isSuperAdminConsole
+                  ? '/super-admin'
+                  : user?.role === 'VENDOR'
+                  ? '/vendor-portal'
+                  : '/dashboard'
+              )
+            }
+            className="flex items-center text-left min-w-0"
           >
-            <SunMedXLogo compact={collapsed} subtitle={collapsed ? undefined : 'Biomedical Console'} />
+            <SunMedXLogo
+              compact={collapsed}
+              brandName={isSuperAdminConsole ? undefined : activeBranding?.brandName}
+              logoUrl={isSuperAdminConsole ? undefined : activeBranding?.logoUrl}
+              accentColor={activeAccentBg}
+              subtitle={
+                collapsed
+                  ? undefined
+                  : isSuperAdminConsole
+                  ? 'SaaS Control Plane'
+                  : activeBranding?.brandSubtitle || 'Biomedical Console'
+              }
+            />
           </button>
 
           <button
             type="button"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             onClick={() => setCollapsed((c) => !c)}
-            className="hidden rounded-md p-1.5 text-indigo-300 hover:bg-[#272275] hover:text-white lg:inline-flex"
+            className="hidden rounded-md p-1.5 text-indigo-300 hover:bg-white/10 hover:text-white lg:inline-flex"
           >
             {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </button>
@@ -336,48 +461,70 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             type="button"
             aria-label="Close navigation menu"
             onClick={() => setMobileOpen(false)}
-            className="rounded-md p-1.5 text-indigo-300 hover:bg-[#272275] lg:hidden"
+            className="rounded-md p-1.5 text-indigo-300 hover:bg-white/10 lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Facility Account Context Block */}
+        {/* Account Context Block */}
         {!collapsed && (
-          <div className="mx-3 mt-3 rounded-lg border border-[#353096] bg-[#211D70] px-3 py-2.5">
-            <p className="text-[11px] font-medium text-indigo-200/80">Hospital Account</p>
-            <p className="mt-0.5 truncate text-xs font-semibold text-white">
-              SunMedX Flagship Medical Center
-            </p>
-            <p className="mt-0.5 font-mono text-[10px] text-[#FBBF24]">
-              SMX-MUM-01 · Mumbai
-            </p>
+          <div className="mx-3 mt-3 rounded-lg border border-white/15 bg-black/20 px-3 py-2.5">
+            {isSuperAdminConsole ? (
+              <>
+                <p className="text-[11px] font-medium text-indigo-200/80">Platform Operator</p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                  SunMedX SaaS Control
+                </p>
+                <p className="mt-0.5 font-mono text-[10px] text-[#FBBF24]">
+                  Multi-Tenant · Razorpay + Stripe
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-[11px] font-medium text-indigo-200/80">
+                  {showDemoBanner ? 'Live Demo Preview' : 'Hospital Account'}
+                </p>
+                <p className="mt-0.5 truncate text-xs font-semibold text-white">
+                  {activeBranding?.brandName || 'SunMedX Flagship Medical Center'}
+                </p>
+                <p className="mt-0.5 font-mono text-[10px] text-[#FBBF24]">
+                  {activeBranding?.customDomain || 'SMX-MUM-01 · Mumbai'}
+                </p>
+              </>
+            )}
           </div>
         )}
 
         {/* Navigation Groups */}
         <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter(
-              (item) => user && item.roles.includes(user.role)
-            );
+          {navGroups.map((group) => {
+            const visibleItems = group.items.filter((item) => {
+              if (!user || !item.roles.includes(user.role)) return false;
+              if (!isSuperAdminConsole && item.moduleKey && activeBranding?.enabledModules?.length) {
+                return activeBranding.enabledModules.includes(item.moduleKey);
+              }
+              return true;
+            });
             if (visibleItems.length === 0) return null;
 
             return (
               <div key={group.label}>
                 {!collapsed && (
-                  <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-wide text-indigo-300/75">
+                  <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-wide text-indigo-200/75">
                     {group.label}
                   </p>
                 )}
                 <ul className="space-y-0.5">
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
+                    const cleanPath = route.split('?')[0];
                     const active =
-                      route === item.path ||
+                      cleanPath === item.path ||
                       (item.path !== '/dashboard' &&
                         item.path !== '/compliance' &&
-                        route.startsWith(item.path + '/'));
+                        item.path !== '/super-admin' &&
+                        cleanPath.startsWith(item.path + '/'));
                     return (
                       <li key={item.path}>
                         <button
@@ -387,13 +534,14 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                             setMobileOpen(false);
                           }}
                           title={collapsed ? item.label : undefined}
+                          style={active ? { backgroundColor: activeAccentBg } : undefined}
                           className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors whitespace-nowrap ${
                             active
-                              ? 'bg-[#D9232E] text-white shadow-sm'
-                              : 'text-indigo-100/85 hover:bg-[#272275] hover:text-white'
+                              ? 'text-white shadow-sm'
+                              : 'text-indigo-100/85 hover:bg-white/10 hover:text-white'
                           }`}
                         >
-                          <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-indigo-300'}`} />
+                          <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-indigo-200'}`} />
                           {!collapsed && <span className="truncate">{item.label}</span>}
                         </button>
                       </li>
@@ -419,7 +567,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               )}
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => logout('/login')}
                 aria-label="Sign out"
                 title="Sign out"
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-indigo-300 hover:bg-[#272275] hover:text-rose-300"
@@ -433,6 +581,41 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
       {/* Main Content Area */}
       <div className={`transition-all duration-200 print:pl-0 ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-[256px]'}`}>
+        {showDemoBanner && (
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-[#1A1759] px-4 py-2 text-xs text-white sm:px-6">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
+                <Eye className="h-3.5 w-3.5 shrink-0 text-[#FBBF24]" />
+                <span>Live Demo Preview</span>
+              </span>
+              <span aria-hidden="true" className="text-indigo-300/60">·</span>
+              <span className="text-indigo-100">
+                Sample data shown for demonstration only — not real clinical records and no patient information is involved.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {previewClient && user?.role === 'SUPER_ADMIN' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    exitTenantPreview();
+                    navigate('/super-admin/clients');
+                  }}
+                  className="rounded border border-white/25 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/20 whitespace-nowrap"
+                >
+                  SaaS Console
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => logout('/')}
+                className="rounded border border-white/25 bg-[#D9232E] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#B91C1C] whitespace-nowrap"
+              >
+                Exit Demo Preview
+              </button>
+            </div>
+          </div>
+        )}
         {/* Top Utility Header */}
         <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm sm:px-6 dark:border-[#24284A] dark:bg-[#141836]/95">
           {/* Left: Mobile menu button + Breadcrumbs */}
@@ -534,6 +717,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                             else if (n.entityType === 'pm') navigate(`/pm/${n.entityId}`);
                             else if (n.entityType === 'calibration') navigate(`/calibration/${n.entityId}`);
                             else if (n.entityType === 'contract') navigate(`/contracts/${n.entityId}`);
+                            else if (n.entityType === 'demo_request') navigate(`/super-admin/leads?selected=${n.entityId}`);
                           }}
                           className={`block w-full px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-[#1E234B]/70 ${
                             n.read ? 'opacity-65' : 'bg-indigo-50/40 dark:bg-indigo-950/30'

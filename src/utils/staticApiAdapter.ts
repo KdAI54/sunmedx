@@ -5,17 +5,29 @@ import type {
   AssetCriticality,
   AssetStatus,
   AuthUser,
+  AuthUserTenantBranding,
   Calibration,
   CapaRecord,
+  CmmsModuleKey,
   ComplianceRecord,
   ComplianceStatus,
   Contract,
   Department,
+  EmailAlertStatus,
   Hospital,
+  LeadNote,
+  LeadStatus,
   NotificationItem,
+  PaymentGatewayConfig,
+  PaymentGatewayMode,
+  PaymentGatewayProvider,
   PmExecutionRecord,
   PreventiveMaintenanceSchedule,
+  SaasClient,
+  SaasClientStatus,
+  SaasInvoice,
   ScheduledReport,
+  SubscriptionPlan,
   UserRole,
   Vendor,
   WorkOrder,
@@ -56,7 +68,14 @@ interface DemoRequestRecord {
   preferredContact: string;
   selectedOptions: string[];
   notes: string;
+  status?: LeadStatus;
+  assignedTo?: string;
+  emailStatus?: EmailAlertStatus;
+  emailError?: string;
+  convertedClientId?: string;
+  demoAccountEmail?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 interface StaticStore {
@@ -79,6 +98,11 @@ interface StaticStore {
   notifications: NotificationItem[];
   scheduledReports: ScheduledReport[];
   demoRequests: DemoRequestRecord[];
+  demoRequestNotes: LeadNote[];
+  subscriptionPlans: SubscriptionPlan[];
+  saasClients: SaasClient[];
+  paymentGatewayConfig: PaymentGatewayConfig;
+  saasInvoices: SaasInvoice[];
 }
 
 export class StaticApiError extends Error {
@@ -540,6 +564,116 @@ function createInitialStore(): StaticStore {
     { id: 'rep-002', name: 'Weekly Vendor SLA & Open Critical Work Orders Digest', module: 'VENDOR_SLA', frequency: 'WEEKLY', recipients: 'bme.head@sunmedx.org', format: 'CSV', lastRunAt: isoOffsetDays(-3), createdAt: isoOffsetDays(-30) },
   ];
 
+  const defaultPlans: SubscriptionPlan[] = [
+    {
+      id: 'plan-starter',
+      code: 'STARTER',
+      name: 'Clinical Starter',
+      monthlyPriceInr: 14900,
+      monthlyPriceUsd: 199,
+      maxAssets: 150,
+      maxUsers: 10,
+      whiteLabelEnabled: false,
+      features: ['Asset & UMDNS Registry', 'Corrective Work Orders', 'Basic PM Calendar'],
+      active: true,
+    },
+    {
+      id: 'plan-pro',
+      code: 'PRO',
+      name: 'Biomedical Pro',
+      monthlyPriceInr: 34900,
+      monthlyPriceUsd: 449,
+      maxAssets: 750,
+      maxUsers: 40,
+      whiteLabelEnabled: false,
+      features: ['5-Why CAPA Enforcement', 'Calibration Clinical Lockout', 'NABH & JCI Compliance Binder'],
+      active: true,
+    },
+    {
+      id: 'plan-enterprise',
+      code: 'ENTERPRISE',
+      name: 'Enterprise Network',
+      monthlyPriceInr: 69900,
+      monthlyPriceUsd: 899,
+      maxAssets: 3000,
+      maxUsers: 150,
+      whiteLabelEnabled: true,
+      features: ['Multi-Hospital Fleet', 'AMC/CMC Vendor Portal', 'Custom Domain + RBAC Policies', 'HL7 / REST API Access'],
+      active: true,
+    },
+    {
+      id: 'plan-whitelabel',
+      code: 'WHITELABEL',
+      name: 'White-Label Partner',
+      monthlyPriceInr: 119000,
+      monthlyPriceUsd: 1499,
+      maxAssets: 10000,
+      maxUsers: 500,
+      whiteLabelEnabled: true,
+      features: ['Full Brand & Logo Override', 'Custom Colors & Domain', 'Dedicated RBAC & SLA Engine', 'Priority Support'],
+      active: true,
+    },
+  ];
+
+  const defaultClients: SaasClient[] = [
+    {
+      id: 'client-flagship',
+      hospitalId: 'hosp-01',
+      name: 'SunMedX Flagship Medical Center',
+      slug: 'sunmedx-flagship',
+      customDomain: 'cmms.sunmedx.org',
+      brandName: 'SunMedX Flagship CMMS',
+      brandSubtitle: 'Biomedical Engineering Control',
+      logoUrl: '',
+      primaryColor: '#211D70',
+      accentColor: '#D9232E',
+      status: 'ACTIVE',
+      planId: 'plan-whitelabel',
+      planName: 'White-Label Partner',
+      maxAssets: 2500,
+      maxUsers: 120,
+      enabledModules: ['ASSETS', 'WORK_ORDERS', 'PM', 'CALIBRATION', 'CONTRACTS', 'COMPLIANCE', 'API_DOCS'],
+      allowedRoles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'VENDOR', 'CALIBRATION_LAB'],
+      convertedFromLeadId: '',
+      billingEmail: 'finance@sunmedx.org',
+      renewalDate: isoOffsetDays(26),
+      createdAt: isoOffsetDays(-60),
+      updatedAt: nowIso,
+    },
+  ];
+
+  const defaultGatewayConfig: PaymentGatewayConfig = {
+    activeProvider: 'BOTH',
+    mode: 'TEST',
+    defaultCurrency: 'INR',
+    razorpayEnabled: true,
+    stripeEnabled: true,
+    razorpayUpiEnabled: true,
+    razorpayConfigured: false,
+    stripeConfigured: false,
+    razorpayPublishableId: '',
+    stripePublishableKey: '',
+    updatedAt: nowIso,
+  };
+
+  const defaultInvoices: SaasInvoice[] = [
+    {
+      id: 'inv-1001',
+      clientId: 'client-flagship',
+      clientName: 'SunMedX Flagship Medical Center',
+      planId: 'plan-whitelabel',
+      planName: 'White-Label Partner',
+      gateway: 'RAZORPAY',
+      amount: 119000,
+      currency: 'INR',
+      status: 'PAID',
+      gatewayOrderId: 'order_rzp_seed_1001',
+      checkoutUrl: '',
+      paidAt: isoOffsetDays(-4),
+      createdAt: isoOffsetDays(-4),
+    },
+  ];
+
   return {
     version: 1,
     workspaceClaimed: false,
@@ -560,6 +694,11 @@ function createInitialStore(): StaticStore {
     notifications,
     scheduledReports,
     demoRequests: [],
+    demoRequestNotes: [],
+    subscriptionPlans: defaultPlans,
+    saasClients: defaultClients,
+    paymentGatewayConfig: defaultGatewayConfig,
+    saasInvoices: defaultInvoices,
   };
 }
 
@@ -573,6 +712,25 @@ function loadStore(): StaticStore {
         if (parsed && parsed.version === 1 && Array.isArray(parsed.assets)) {
           if (!Array.isArray(parsed.demoRequests)) {
             parsed.demoRequests = [];
+          }
+          if (!Array.isArray(parsed.demoRequestNotes)) {
+            parsed.demoRequestNotes = [];
+          }
+          if (!Array.isArray(parsed.subscriptionPlans) || parsed.subscriptionPlans.length === 0) {
+            const fresh = createInitialStore();
+            parsed.subscriptionPlans = fresh.subscriptionPlans;
+          }
+          if (!Array.isArray(parsed.saasClients) || parsed.saasClients.length === 0) {
+            const fresh = createInitialStore();
+            parsed.saasClients = fresh.saasClients;
+          }
+          if (!parsed.paymentGatewayConfig) {
+            const fresh = createInitialStore();
+            parsed.paymentGatewayConfig = fresh.paymentGatewayConfig;
+          }
+          if (!Array.isArray(parsed.saasInvoices)) {
+            const fresh = createInitialStore();
+            parsed.saasInvoices = fresh.saasInvoices;
           }
           memoryStore = parsed;
           return memoryStore;
@@ -856,7 +1014,7 @@ function requireRole(user: AuthUser, ...roles: UserRole[]) {
 
 export async function handleStaticApiRequest<T = unknown>(
   relUrl: string,
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body: unknown,
   token: string | null
 ): Promise<T> {
@@ -923,17 +1081,37 @@ export async function handleStaticApiRequest<T = unknown>(
     store.workspaceClaimed = true;
     saveStore(store);
 
+    const resolveUserBranding = (userObj: AuthUser): AuthUserTenantBranding | null => {
+      if (userObj.role === 'SUPER_ADMIN') return null;
+      const client = store.saasClients[0];
+      if (!client) return null;
+      return {
+        clientId: client.id,
+        brandName: client.brandName,
+        brandSubtitle: client.brandSubtitle,
+        logoUrl: client.logoUrl,
+        primaryColor: client.primaryColor,
+        accentColor: client.accentColor,
+        customDomain: client.customDomain,
+        enabledModules: client.enabledModules,
+        allowedRoles: client.allowedRoles,
+      };
+    };
+
     const newToken = encodeToken(user);
+    const userPayload: AuthUser = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      departmentId: user.departmentId,
+      vendorId: user.vendorId,
+      isDemo: Boolean(user.isDemo),
+    };
     return {
       token: newToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        departmentId: user.departmentId,
-        vendorId: user.vendorId,
-      },
+      user: userPayload,
+      tenantBranding: resolveUserBranding(userPayload),
     } as T;
   }
 
@@ -951,6 +1129,20 @@ export async function handleStaticApiRequest<T = unknown>(
     if (!valid) {
       throw new StaticApiError(401, 'Invalid email or password.');
     }
+    const client = user.role === 'SUPER_ADMIN' ? undefined : store.saasClients[0];
+    const tenantBranding: AuthUserTenantBranding | null = client
+      ? {
+          clientId: client.id,
+          brandName: client.brandName,
+          brandSubtitle: client.brandSubtitle,
+          logoUrl: client.logoUrl,
+          primaryColor: client.primaryColor,
+          accentColor: client.accentColor,
+          customDomain: client.customDomain,
+          enabledModules: client.enabledModules,
+          allowedRoles: client.allowedRoles,
+        }
+      : null;
     const newToken = encodeToken(user);
     return {
       token: newToken,
@@ -961,7 +1153,31 @@ export async function handleStaticApiRequest<T = unknown>(
         role: user.role,
         departmentId: user.departmentId,
         vendorId: user.vendorId,
+        isDemo: Boolean(user.isDemo),
       },
+      tenantBranding,
+    } as T;
+  }
+
+  if (method === 'GET' && apiPath === '/branding/resolve') {
+    const rawHost = (query.get('host') || '').trim().toLowerCase().split(':')[0];
+    const client = rawHost
+      ? store.saasClients.find((c) => c.customDomain.toLowerCase() === rawHost && c.status !== 'SUSPENDED')
+      : undefined;
+    return {
+      branding: client
+        ? {
+            clientId: client.id,
+            brandName: client.brandName,
+            brandSubtitle: client.brandSubtitle,
+            logoUrl: client.logoUrl,
+            primaryColor: client.primaryColor,
+            accentColor: client.accentColor,
+            customDomain: client.customDomain,
+            enabledModules: client.enabledModules,
+            allowedRoles: client.allowedRoles,
+          }
+        : null,
     } as T;
   }
 
@@ -1033,6 +1249,56 @@ export async function handleStaticApiRequest<T = unknown>(
 
     const id = randomId('demo');
     const createdAt = new Date().toISOString();
+
+    let demoCredentials: { email: string; password: string; role: UserRole } | undefined;
+    if (preferredContact === 'LIVE_DEMO') {
+      const demoRole: UserRole =
+        role === 'BIOMEDICAL_ENGINEER'
+          ? 'BME_TECHNICIAN'
+          : role === 'VENDOR_PARTNER'
+          ? 'VENDOR'
+          : role === 'BME_HEAD'
+          ? 'BME_HEAD'
+          : 'HOSPITAL_ADMIN';
+      const demoEmail = `demo-${id.slice(5)}@demo.sunmedx.org`;
+      const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const lower = 'abcdefghijkmnpqrstuvwxyz';
+      const digits = '23456789';
+      const symbols = '!@#$%';
+      const allChars = upper + lower + digits + symbols;
+      const randInt = (max: number) => {
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+          const buf = new Uint32Array(1);
+          crypto.getRandomValues(buf);
+          return buf[0] % max;
+        }
+        return Math.floor(Math.random() * max);
+      };
+      const pick = (pool: string) => pool[randInt(pool.length)];
+      const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+      for (let i = 0; i < 8; i += 1) chars.push(pick(allChars));
+      for (let i = chars.length - 1; i > 0; i -= 1) {
+        const j = randInt(i + 1);
+        [chars[i], chars[j]] = [chars[j], chars[i]];
+      }
+      const demoPassword = chars.join('');
+      const demoHash = await hashPassword(demoPassword);
+
+      store.users.push({
+        id: randomId('usr'),
+        email: demoEmail,
+        name: `${fullName} (Demo Visitor)`,
+        role: demoRole,
+        departmentId: demoRole === 'BME_TECHNICIAN' ? 'dept-icu' : null,
+        vendorId: demoRole === 'VENDOR' ? 'vend-01' : null,
+        passwordHash: demoHash,
+        active: true,
+        isDemo: true,
+        createdAt,
+      });
+      demoCredentials = { email: demoEmail, password: demoPassword, role: demoRole };
+    }
+
     store.demoRequests.unshift({
       id,
       fullName,
@@ -1044,14 +1310,31 @@ export async function handleStaticApiRequest<T = unknown>(
       preferredContact,
       selectedOptions,
       notes,
+      status: 'NEW',
+      assignedTo: '',
+      emailStatus: 'SKIPPED_UNCONFIGURED',
+      emailError: 'Static browser preview mode — connect Node server with email secrets for live alerts.',
+      demoAccountEmail: demoCredentials?.email || '',
+      createdAt,
+      updatedAt: createdAt,
+    });
+    store.demoRequestNotes.unshift({
+      id: randomId('dnote'),
+      demoRequestId: id,
+      authorName: fullName,
+      authorRole: 'VISITOR',
+      noteType: 'CREATED',
+      body: demoCredentials
+        ? `Submitted live demo request and generated scoped demo account ${demoCredentials.email} (${demoCredentials.role}).`
+        : `Submitted ${preferredContact.replace(/_/g, ' ').toLowerCase()} inquiry from landing page.`,
       createdAt,
     });
     addNotification(store, {
-      title: 'New Demo Consultation Requested',
+      title: 'New SaaS Purchase / Demo Lead',
       message: `${fullName} (${role}) from ${organization} requested ${preferredContact.replace(/_/g, ' ')}.`,
       severity: 'INFO',
       channel: 'EMAIL',
-      targetRole: 'BME_HEAD',
+      targetRole: 'SUPER_ADMIN',
       entityType: 'demo_request',
       entityId: id,
     });
@@ -1060,18 +1343,493 @@ export async function handleStaticApiRequest<T = unknown>(
       ok: true,
       referenceId: id.toUpperCase(),
       submittedAt: createdAt,
+      ...(demoCredentials ? { demoCredentials } : {}),
     } as T;
   }
 
   // Protected routes
   const authUser = requireAuthUser(store, token);
 
+  const normalizeLead = (r: DemoRequestRecord) => ({
+    ...r,
+    status: r.status || 'NEW',
+    assignedTo: r.assignedTo || '',
+    emailStatus: r.emailStatus || 'SKIPPED_UNCONFIGURED',
+    emailError: r.emailError || '',
+    convertedClientId: r.convertedClientId || '',
+    noteCount: store.demoRequestNotes.filter((n) => n.demoRequestId === r.id).length,
+    updatedAt: r.updatedAt || r.createdAt,
+  });
+
   if (method === 'GET' && apiPath === '/demo-requests') {
-    requireRole(authUser, 'SUPER_ADMIN', 'BME_HEAD');
-    return [...store.demoRequests] as T;
+    requireRole(authUser, 'SUPER_ADMIN');
+    const statusFilter = query.get('status');
+    const roleFilter = query.get('role');
+    const search = query.get('search')?.trim().toLowerCase();
+
+    const allNormalized = store.demoRequests.map(normalizeLead);
+    let list = [...allNormalized];
+    if (statusFilter && statusFilter !== 'ALL') {
+      list = list.filter((l) => l.status === statusFilter);
+    }
+    if (roleFilter && roleFilter !== 'ALL') {
+      list = list.filter((l) => l.role === roleFilter);
+    }
+    if (search) {
+      list = list.filter(
+        (l) =>
+          l.fullName.toLowerCase().includes(search) ||
+          l.workEmail.toLowerCase().includes(search) ||
+          l.organization.toLowerCase().includes(search) ||
+          l.id.toLowerCase().includes(search)
+      );
+    }
+    list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+    return {
+      items: list,
+      summary: {
+        total: allNormalized.length,
+        newCount: allNormalized.filter((l) => l.status === 'NEW').length,
+        qualifiedOrScheduledCount: allNormalized.filter(
+          (l) => l.status === 'QUALIFIED' || l.status === 'DEMO_SCHEDULED'
+        ).length,
+        emailsSentCount: allNormalized.filter((l) => l.emailStatus === 'SENT').length,
+        emailConfigured: false,
+      },
+    } as T;
+  }
+
+  const demoDetailMatch = apiPath.match(/^\/demo-requests\/([^/]+)$/);
+  if (method === 'GET' && demoDetailMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const id = decodeURIComponent(demoDetailMatch[1]);
+    const rec = store.demoRequests.find((r) => r.id === id);
+    if (!rec) throw new StaticApiError(404, 'Lead record not found.');
+    const timeline = store.demoRequestNotes
+      .filter((n) => n.demoRequestId === id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { lead: normalizeLead(rec), timeline, emailConfigured: false } as T;
+  }
+
+  if (method === 'PATCH' && demoDetailMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const id = decodeURIComponent(demoDetailMatch[1]);
+    const rec = store.demoRequests.find((r) => r.id === id);
+    if (!rec) throw new StaticApiError(404, 'Lead record not found.');
+    const b = (body || {}) as { status?: LeadStatus; assignedTo?: string };
+    const allowedStatuses = new Set<LeadStatus>([
+      'NEW',
+      'CONTACTED',
+      'QUALIFIED',
+      'DEMO_SCHEDULED',
+      'CLOSED_WON',
+      'ARCHIVED',
+    ]);
+    const prevStatus = rec.status || 'NEW';
+    const prevAssigned = rec.assignedTo || '';
+    const nextStatus = b.status !== undefined ? b.status : prevStatus;
+    if (!allowedStatuses.has(nextStatus)) {
+      throw new StaticApiError(400, 'Invalid lead pipeline status.');
+    }
+    const nextAssigned = typeof b.assignedTo === 'string' ? b.assignedTo.trim().slice(0, 120) : prevAssigned;
+    const nowIso = new Date().toISOString();
+    rec.status = nextStatus;
+    rec.assignedTo = nextAssigned;
+    rec.updatedAt = nowIso;
+
+    if (nextStatus !== prevStatus) {
+      store.demoRequestNotes.unshift({
+        id: randomId('dnote'),
+        demoRequestId: id,
+        authorName: authUser.name,
+        authorRole: authUser.role,
+        noteType: 'STATUS_CHANGE',
+        body: `Moved pipeline stage from ${prevStatus.replace(/_/g, ' ')} to ${nextStatus.replace(/_/g, ' ')}.`,
+        createdAt: nowIso,
+      });
+    }
+    if (nextAssigned !== prevAssigned) {
+      store.demoRequestNotes.unshift({
+        id: randomId('dnote'),
+        demoRequestId: id,
+        authorName: authUser.name,
+        authorRole: authUser.role,
+        noteType: 'ASSIGNMENT',
+        body: nextAssigned ? `Assigned lead owner to ${nextAssigned}.` : 'Cleared assigned lead owner.',
+        createdAt: nowIso,
+      });
+    }
+    saveStore(store);
+    const timeline = store.demoRequestNotes
+      .filter((n) => n.demoRequestId === id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { lead: normalizeLead(rec), timeline, emailConfigured: false } as T;
+  }
+
+  const demoNoteMatch = apiPath.match(/^\/demo-requests\/([^/]+)\/notes$/);
+  if (method === 'POST' && demoNoteMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const id = decodeURIComponent(demoNoteMatch[1]);
+    const rec = store.demoRequests.find((r) => r.id === id);
+    if (!rec) throw new StaticApiError(404, 'Lead record not found.');
+    const noteBody = typeof (body as { body?: string })?.body === 'string'
+      ? (body as { body: string }).body.trim()
+      : '';
+    if (!noteBody || noteBody.length > 2000) {
+      throw new StaticApiError(400, 'Follow-up note must be 1 to 2,000 characters.');
+    }
+    const nowIso = new Date().toISOString();
+    const note: LeadNote = {
+      id: randomId('dnote'),
+      demoRequestId: id,
+      authorName: authUser.name,
+      authorRole: authUser.role,
+      noteType: 'NOTE',
+      body: noteBody,
+      createdAt: nowIso,
+    };
+    store.demoRequestNotes.unshift(note);
+    rec.updatedAt = nowIso;
+    saveStore(store);
+    return note as T;
+  }
+
+  const demoRetryMatch = apiPath.match(/^\/demo-requests\/([^/]+)\/resend-alert$/);
+  if (method === 'POST' && demoRetryMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const id = decodeURIComponent(demoRetryMatch[1]);
+    const rec = store.demoRequests.find((r) => r.id === id);
+    if (!rec) throw new StaticApiError(404, 'Lead record not found.');
+    const nowIso = new Date().toISOString();
+    rec.emailStatus = 'SKIPPED_UNCONFIGURED';
+    rec.emailError = 'Static browser preview mode — deploy the Node server with email secrets to send email alerts.';
+    rec.updatedAt = nowIso;
+    store.demoRequestNotes.unshift({
+      id: randomId('dnote'),
+      demoRequestId: id,
+      authorName: authUser.name,
+      authorRole: authUser.role,
+      noteType: 'EMAIL_RETRY',
+      body: 'Email alert attempt status: SKIPPED_UNCONFIGURED (Static preview mode).',
+      createdAt: nowIso,
+    });
+    saveStore(store);
+    const timeline = store.demoRequestNotes
+      .filter((n) => n.demoRequestId === id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { lead: normalizeLead(rec), timeline, emailConfigured: false } as T;
+  }
+
+  // SaaS Super Admin Control Plane endpoints
+  const ALL_MODULES: CmmsModuleKey[] = ['ASSETS', 'WORK_ORDERS', 'PM', 'CALIBRATION', 'CONTRACTS', 'COMPLIANCE', 'API_DOCS'];
+
+  if (method === 'GET' && apiPath === '/platform/overview') {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const planMap = new Map(store.subscriptionPlans.map((p) => [p.id, p]));
+    let mrrInr = 0;
+    let mrrUsd = 0;
+    const clients = store.saasClients.map((c) => {
+      const p = planMap.get(c.planId);
+      if (c.status === 'ACTIVE' && p) {
+        mrrInr += p.monthlyPriceInr;
+        mrrUsd += p.monthlyPriceUsd;
+      }
+      return { ...c, planName: p?.name || c.planName };
+    });
+    const invoices = store.saasInvoices.map((inv) => ({
+      ...inv,
+      clientName: store.saasClients.find((c) => c.id === inv.clientId)?.name || inv.clientName,
+      planName: planMap.get(inv.planId)?.name || inv.planName,
+    }));
+    const openLeads = store.demoRequests.filter((r) =>
+      ['NEW', 'CONTACTED', 'QUALIFIED', 'DEMO_SCHEDULED'].includes(r.status || 'NEW')
+    ).length;
+
+    return {
+      metrics: {
+        totalClients: clients.length,
+        activeClients: clients.filter((c) => c.status === 'ACTIVE').length,
+        trialClients: clients.filter((c) => c.status === 'TRIAL').length,
+        mrrInr,
+        mrrUsd,
+        openLeads,
+        paidInvoicesCount: invoices.filter((i) => i.status === 'PAID').length,
+      },
+      clients,
+      plans: store.subscriptionPlans,
+      invoices,
+      gatewayConfig: store.paymentGatewayConfig,
+    } as T;
+  }
+
+  if (method === 'POST' && apiPath === '/platform/clients') {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const b = (body || {}) as {
+      name?: string;
+      brandName?: string;
+      brandSubtitle?: string;
+      customDomain?: string;
+      planId?: string;
+      billingEmail?: string;
+      status?: SaasClientStatus;
+      primaryColor?: string;
+      accentColor?: string;
+    };
+    const name = typeof b.name === 'string' ? b.name.trim() : '';
+    if (name.length < 2) throw new StaticApiError(400, 'Client organization name is required.');
+    const plan = store.subscriptionPlans.find((p) => p.id === (b.planId || 'plan-whitelabel')) || store.subscriptionPlans[0];
+    const nowIso = new Date().toISOString();
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || randomId('tenant');
+    const newClient: SaasClient = {
+      id: randomId('client'),
+      hospitalId: 'hosp-01',
+      name,
+      slug,
+      customDomain: b.customDomain?.trim().toLowerCase() || `${slug}.sunmedx.io`,
+      brandName: b.brandName?.trim() || name,
+      brandSubtitle: b.brandSubtitle?.trim() || 'Biomedical Engineering CMMS',
+      logoUrl: '',
+      primaryColor: b.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(b.primaryColor) ? b.primaryColor : '#211D70',
+      accentColor: b.accentColor && /^#[0-9A-Fa-f]{6}$/.test(b.accentColor) ? b.accentColor : '#D9232E',
+      status: b.status || 'TRIAL',
+      planId: plan.id,
+      planName: plan.name,
+      maxAssets: plan.maxAssets,
+      maxUsers: plan.maxUsers,
+      enabledModules: [...ALL_MODULES],
+      allowedRoles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'VENDOR', 'CALIBRATION_LAB'],
+      convertedFromLeadId: '',
+      billingEmail: b.billingEmail?.trim().toLowerCase() || '',
+      renewalDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    store.saasClients.unshift(newClient);
+    saveStore(store);
+    return newClient as T;
+  }
+
+  const convertLeadMatch = apiPath.match(/^\/platform\/leads\/([^/]+)\/convert$/);
+  if (method === 'POST' && convertLeadMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const leadId = decodeURIComponent(convertLeadMatch[1]);
+    const rec = store.demoRequests.find((r) => r.id === leadId);
+    if (!rec) throw new StaticApiError(404, 'Lead record not found.');
+    const b = (body || {}) as {
+      planId?: string;
+      brandName?: string;
+      customDomain?: string;
+      primaryColor?: string;
+      accentColor?: string;
+    };
+    const plan = store.subscriptionPlans.find((p) => p.id === (b.planId || 'plan-whitelabel')) || store.subscriptionPlans[0];
+    const nowIso = new Date().toISOString();
+    const brandName = b.brandName?.trim() || rec.organization;
+    const slug = brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || randomId('tenant');
+    const client: SaasClient = {
+      id: randomId('client'),
+      hospitalId: 'hosp-01',
+      name: rec.organization,
+      slug,
+      customDomain: b.customDomain?.trim().toLowerCase() || `${slug}.sunmedx.io`,
+      brandName,
+      brandSubtitle: 'Biomedical Engineering CMMS',
+      logoUrl: '',
+      primaryColor: b.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(b.primaryColor) ? b.primaryColor : '#211D70',
+      accentColor: b.accentColor && /^#[0-9A-Fa-f]{6}$/.test(b.accentColor) ? b.accentColor : '#D9232E',
+      status: 'TRIAL',
+      planId: plan.id,
+      planName: plan.name,
+      maxAssets: plan.maxAssets,
+      maxUsers: plan.maxUsers,
+      enabledModules: [...ALL_MODULES],
+      allowedRoles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'VENDOR', 'CALIBRATION_LAB'],
+      convertedFromLeadId: rec.id,
+      billingEmail: rec.workEmail,
+      renewalDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    store.saasClients.unshift(client);
+    rec.status = 'DEMO_SCHEDULED';
+    rec.convertedClientId = client.id;
+    rec.updatedAt = nowIso;
+    store.demoRequestNotes.unshift({
+      id: randomId('dnote'),
+      demoRequestId: rec.id,
+      authorName: authUser.name,
+      authorRole: authUser.role,
+      noteType: 'STATUS_CHANGE',
+      body: `Converted lead into SaaS client "${brandName}" (${plan.name}, ${client.customDomain}).`,
+      createdAt: nowIso,
+    });
+    saveStore(store);
+    const timeline = store.demoRequestNotes
+      .filter((n) => n.demoRequestId === rec.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { client, lead: normalizeLead(rec), timeline } as T;
+  }
+
+  const clientBrandingMatch = apiPath.match(/^\/platform\/clients\/([^/]+)\/branding$/);
+  if (method === 'PUT' && clientBrandingMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const cid = decodeURIComponent(clientBrandingMatch[1]);
+    const client = store.saasClients.find((c) => c.id === cid);
+    if (!client) throw new StaticApiError(404, 'SaaS client not found.');
+    const b = (body || {}) as Partial<SaasClient>;
+    if (b.brandName !== undefined) client.brandName = b.brandName.trim() || client.brandName;
+    if (b.brandSubtitle !== undefined) client.brandSubtitle = b.brandSubtitle.trim();
+    if (b.logoUrl !== undefined) client.logoUrl = b.logoUrl.trim();
+    if (b.primaryColor && /^#[0-9A-Fa-f]{6}$/.test(b.primaryColor)) client.primaryColor = b.primaryColor;
+    if (b.accentColor && /^#[0-9A-Fa-f]{6}$/.test(b.accentColor)) client.accentColor = b.accentColor;
+    if (b.customDomain !== undefined) client.customDomain = b.customDomain.trim().toLowerCase();
+    client.updatedAt = new Date().toISOString();
+    saveStore(store);
+    return client as T;
+  }
+
+  const clientRbacMatch = apiPath.match(/^\/platform\/clients\/([^/]+)\/rbac$/);
+  if (method === 'PUT' && clientRbacMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const cid = decodeURIComponent(clientRbacMatch[1]);
+    const client = store.saasClients.find((c) => c.id === cid);
+    if (!client) throw new StaticApiError(404, 'SaaS client not found.');
+    const b = (body || {}) as {
+      allowedRoles?: UserRole[];
+      enabledModules?: CmmsModuleKey[];
+      maxAssets?: number;
+      maxUsers?: number;
+      status?: SaasClientStatus;
+      planId?: string;
+    };
+    if (Array.isArray(b.allowedRoles)) client.allowedRoles = b.allowedRoles;
+    if (Array.isArray(b.enabledModules)) client.enabledModules = b.enabledModules;
+    if (b.maxAssets !== undefined) client.maxAssets = Number(b.maxAssets);
+    if (b.maxUsers !== undefined) client.maxUsers = Number(b.maxUsers);
+    if (b.status) client.status = b.status;
+    if (b.planId) {
+      const plan = store.subscriptionPlans.find((p) => p.id === b.planId);
+      if (plan) {
+        client.planId = plan.id;
+        client.planName = plan.name;
+      }
+    }
+    client.updatedAt = new Date().toISOString();
+    saveStore(store);
+    return client as T;
+  }
+
+  if (method === 'POST' && apiPath === '/platform/plans') {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const b = (body || {}) as Partial<SubscriptionPlan>;
+    const code = (b.code || '').trim().toUpperCase();
+    const name = (b.name || '').trim();
+    if (!code || !name) throw new StaticApiError(400, 'Plan code and name are required.');
+    const plan: SubscriptionPlan = {
+      id: `plan-${code.toLowerCase()}`,
+      code,
+      name,
+      monthlyPriceInr: Number(b.monthlyPriceInr ?? 0),
+      monthlyPriceUsd: Number(b.monthlyPriceUsd ?? 0),
+      maxAssets: Number(b.maxAssets ?? 500),
+      maxUsers: Number(b.maxUsers ?? 25),
+      whiteLabelEnabled: Boolean(b.whiteLabelEnabled),
+      features: Array.isArray(b.features) ? b.features : [],
+      active: true,
+    };
+    store.subscriptionPlans.push(plan);
+    saveStore(store);
+    return plan as T;
+  }
+
+  const planEditMatch = apiPath.match(/^\/platform\/plans\/([^/]+)$/);
+  if (method === 'PUT' && planEditMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const pid = decodeURIComponent(planEditMatch[1]);
+    const plan = store.subscriptionPlans.find((p) => p.id === pid);
+    if (!plan) throw new StaticApiError(404, 'Subscription plan not found.');
+    const b = (body || {}) as Partial<SubscriptionPlan>;
+    if (b.name !== undefined) plan.name = b.name.trim() || plan.name;
+    if (b.monthlyPriceInr !== undefined) plan.monthlyPriceInr = Number(b.monthlyPriceInr);
+    if (b.monthlyPriceUsd !== undefined) plan.monthlyPriceUsd = Number(b.monthlyPriceUsd);
+    if (b.maxAssets !== undefined) plan.maxAssets = Number(b.maxAssets);
+    if (b.maxUsers !== undefined) plan.maxUsers = Number(b.maxUsers);
+    if (b.whiteLabelEnabled !== undefined) plan.whiteLabelEnabled = Boolean(b.whiteLabelEnabled);
+    if (Array.isArray(b.features)) plan.features = b.features;
+    if (b.active !== undefined) plan.active = Boolean(b.active);
+    saveStore(store);
+    return plan as T;
+  }
+
+  if (method === 'PUT' && apiPath === '/platform/gateways') {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const b = (body || {}) as Partial<PaymentGatewayConfig>;
+    store.paymentGatewayConfig = {
+      ...store.paymentGatewayConfig,
+      activeProvider: (b.activeProvider as PaymentGatewayProvider) || store.paymentGatewayConfig.activeProvider,
+      mode: (b.mode as PaymentGatewayMode) || store.paymentGatewayConfig.mode,
+      defaultCurrency: b.defaultCurrency || store.paymentGatewayConfig.defaultCurrency,
+      razorpayEnabled: b.razorpayEnabled ?? store.paymentGatewayConfig.razorpayEnabled,
+      stripeEnabled: b.stripeEnabled ?? store.paymentGatewayConfig.stripeEnabled,
+      razorpayUpiEnabled: b.razorpayUpiEnabled ?? store.paymentGatewayConfig.razorpayUpiEnabled,
+      updatedAt: new Date().toISOString(),
+    };
+    saveStore(store);
+    return store.paymentGatewayConfig as T;
+  }
+
+  if (method === 'POST' && apiPath === '/platform/billing/checkout') {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const b = (body || {}) as { clientId?: string; planId?: string; gateway?: 'RAZORPAY' | 'STRIPE'; currency?: 'INR' | 'USD' };
+    const client = store.saasClients.find((c) => c.id === b.clientId);
+    if (!client) throw new StaticApiError(404, 'Selected client tenant not found.');
+    const plan = store.subscriptionPlans.find((p) => p.id === (b.planId || client.planId));
+    if (!plan) throw new StaticApiError(404, 'Selected subscription plan not found.');
+    const gateway: 'RAZORPAY' | 'STRIPE' = b.gateway === 'STRIPE' ? 'STRIPE' : 'RAZORPAY';
+    const currency: 'INR' | 'USD' = b.currency === 'USD' ? 'USD' : b.currency === 'INR' ? 'INR' : gateway === 'STRIPE' ? 'USD' : 'INR';
+    const invoice: SaasInvoice = {
+      id: randomId('inv'),
+      clientId: client.id,
+      clientName: client.name,
+      planId: plan.id,
+      planName: plan.name,
+      gateway,
+      amount: currency === 'USD' ? plan.monthlyPriceUsd : plan.monthlyPriceInr,
+      currency,
+      status: 'PENDING',
+      gatewayOrderId: gateway === 'RAZORPAY' ? `order_rzp_test_${randomId('ord')}` : `cs_test_${randomId('ses')}`,
+      checkoutUrl: '',
+      paidAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    store.saasInvoices.unshift(invoice);
+    saveStore(store);
+    return { invoice, providerMode: 'SANDBOX_SIMULATED' } as T;
+  }
+
+  const markPaidMatch = apiPath.match(/^\/platform\/billing\/invoices\/([^/]+)\/mark-paid$/);
+  if (method === 'POST' && markPaidMatch) {
+    requireRole(authUser, 'SUPER_ADMIN');
+    const iid = decodeURIComponent(markPaidMatch[1]);
+    const inv = store.saasInvoices.find((i) => i.id === iid);
+    if (!inv) throw new StaticApiError(404, 'Invoice not found.');
+    const nowIso = new Date().toISOString();
+    inv.status = 'PAID';
+    inv.paidAt = nowIso;
+    const client = store.saasClients.find((c) => c.id === inv.clientId);
+    if (client) {
+      client.status = 'ACTIVE';
+      client.planId = inv.planId;
+      client.renewalDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+      client.updatedAt = nowIso;
+    }
+    saveStore(store);
+    return inv as T;
   }
 
   if (method === 'GET' && apiPath === '/auth/me') {
+    const client = authUser.role === 'SUPER_ADMIN' ? undefined : store.saasClients[0];
     return {
       user: {
         id: authUser.id,
@@ -1080,7 +1838,21 @@ export async function handleStaticApiRequest<T = unknown>(
         role: authUser.role,
         departmentId: authUser.departmentId,
         vendorId: authUser.vendorId,
+        isDemo: Boolean(authUser.isDemo),
       },
+      tenantBranding: client
+        ? {
+            clientId: client.id,
+            brandName: client.brandName,
+            brandSubtitle: client.brandSubtitle,
+            logoUrl: client.logoUrl,
+            primaryColor: client.primaryColor,
+            accentColor: client.accentColor,
+            customDomain: client.customDomain,
+            enabledModules: client.enabledModules,
+            allowedRoles: client.allowedRoles,
+          }
+        : null,
     } as T;
   }
 
@@ -2462,10 +3234,15 @@ export async function handleStaticApiRequest<T = unknown>(
     return { ok: true } as T;
   }
 
-  // Users
+  // Users (exclude Super Admin & foreign demo visitor accounts in demo/tenant context)
   if (method === 'GET' && apiPath === '/users/directory') {
+    const tenantOnly = authUser.role !== 'SUPER_ADMIN' || query.get('tenantOnly') === '1';
     return store.users
-      .filter((u) => u.active)
+      .filter((u) => {
+        if (!u.active) return false;
+        if (!tenantOnly) return true;
+        return u.role !== 'SUPER_ADMIN' && (!u.isDemo || u.id === authUser.id);
+      })
       .sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name))
       .map((u) => ({
         id: u.id,
@@ -2478,7 +3255,12 @@ export async function handleStaticApiRequest<T = unknown>(
 
   if (method === 'GET' && apiPath === '/users') {
     requireRole(authUser, 'SUPER_ADMIN', 'BME_HEAD');
+    const tenantOnly = authUser.role !== 'SUPER_ADMIN' || query.get('tenantOnly') === '1';
     return store.users
+      .filter((u) => {
+        if (!tenantOnly) return true;
+        return u.role !== 'SUPER_ADMIN' && (!u.isDemo || u.id === authUser.id);
+      })
       .slice()
       .sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name))
       .map((u) => ({
@@ -2489,6 +3271,7 @@ export async function handleStaticApiRequest<T = unknown>(
         departmentId: u.departmentId,
         vendorId: u.vendorId,
         active: u.active,
+        isDemo: Boolean(u.isDemo),
         createdAt: u.createdAt,
       })) as T;
   }
