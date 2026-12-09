@@ -121,39 +121,43 @@ export async function verifyPasswordPortable(
   storedHash: string,
   legacyVerify?: (pwd: string, hash: string) => boolean | Promise<boolean>
 ): Promise<boolean> {
-  if (!storedHash) return false;
-  if (storedHash.startsWith('pbkdf2$')) {
-    const parts = storedHash.split('$');
-    if (parts.length !== 4) return false;
-    const iterations = Number(parts[1]);
-    const saltHex = parts[2];
-    const expectedHex = parts[3];
-    if (!Number.isFinite(iterations) || iterations < 1000 || !saltHex || !expectedHex) {
-      return false;
+  try {
+    if (!storedHash) return false;
+    if (storedHash.startsWith('pbkdf2$')) {
+      const parts = storedHash.split('$');
+      if (parts.length !== 4) return false;
+      const iterations = Number(parts[1]);
+      const saltHex = parts[2];
+      const expectedHex = parts[3];
+      if (!Number.isFinite(iterations) || iterations < 1000 || !saltHex || !expectedHex) {
+        return false;
+      }
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        encoder.encode(password),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveBits']
+      );
+      const bits = await crypto.subtle.deriveBits(
+        {
+          name: 'PBKDF2',
+          salt: fromHex(saltHex),
+          iterations,
+          hash: 'SHA-256',
+        },
+        keyMaterial,
+        256
+      );
+      return timingSafeEqualBytes(new Uint8Array(bits), fromHex(expectedHex));
     }
-    const keyMaterial = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(password),
-      { name: 'PBKDF2' },
-      false,
-      ['deriveBits']
-    );
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: fromHex(saltHex),
-        iterations,
-        hash: 'SHA-256',
-      },
-      keyMaterial,
-      256
-    );
-    return timingSafeEqualBytes(new Uint8Array(bits), fromHex(expectedHex));
+    if (legacyVerify) {
+      return await legacyVerify(password, storedHash);
+    }
+    return false;
+  } catch {
+    return false;
   }
-  if (legacyVerify) {
-    return await legacyVerify(password, storedHash);
-  }
-  return false;
 }
 
 async function importHmacKey(secret: string): Promise<CryptoKey> {
