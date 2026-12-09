@@ -1,4 +1,5 @@
 import { createApiApp } from './api/createApiApp.ts';
+import { createD1BlobObjectStore } from './api/d1BlobStore.ts';
 import { createD1Client, createR2ObjectStore } from './api/db.ts';
 import type { RuntimeEnv } from './api/types.ts';
 
@@ -21,9 +22,12 @@ const apiApp = createApiApp({
     if (!env.DB) {
       throw new Error('D1 binding "DB" is missing in Cloudflare Worker environment.');
     }
+    const dbClient = createD1Client(env.DB);
+    // Automatically use D1 blob storage if R2 bucket binding BUCKET is not attached
+    const store = env.BUCKET ? createR2ObjectStore(env.BUCKET) : createD1BlobObjectStore(dbClient);
     return {
-      db: createD1Client(env.DB),
-      store: createR2ObjectStore(env.BUCKET),
+      db: dbClient,
+      store,
       env: {
         ...env,
         RUNTIME_KIND: 'cloudflare',
