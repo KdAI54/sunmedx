@@ -20,11 +20,3 @@ binding = "DB"
 database_name = "sunmedx-cmms-db"
 database_id = "716462c7-5a41-4973-a42f-ab3d7074a7c3"
 migrations_dir = "migrations"
-# ...
-[[d1_databases]]
-binding = "DB"
-database_id = "716462c7-5a41-4973-a42f-ab3d7074a7c3"
-
-[media]
-binding = "SUNMEDX_MEDIA"
-# ...
