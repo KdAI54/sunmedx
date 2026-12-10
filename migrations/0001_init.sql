@@ -1,9 +1,13 @@
--- SunMedX Biomedical CMMS & SaaS Control Plane Schema + Initial Seed
--- Target: Cloudflare D1 (SQLite)
-
 CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_blobs (
+  key TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  data_base64 TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS hospitals (
@@ -368,7 +372,7 @@ INSERT OR IGNORE INTO vendors (id, name, contact_name, email, phone, address, pe
   ('vend-02', 'GE Healthcare Precision Care', 'Sneha Nair', 'support@ge-precision.in', '+91 22 6120 4400', 'BKC Tower B, Mumbai 400051', 87.6, 3.4, 84.0, 89.5, 1);
 
 INSERT OR IGNORE INTO users (id, email, name, role, password_hash, department_id, vendor_id, active, is_demo, created_at) VALUES
-  ('usr-super', 'krishnadigitalai@gmail.com', 'Krishna (Super Admin)', 'SUPER_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-super', 'krishnadigitalai@gmail.com', 'Krishna (Super Admin)', 'SUPER_ADMIN', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
   ('usr-super-alias', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
   ('usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
   ('usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', 'dept-icu', NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
