@@ -266,7 +266,7 @@ export function registerPublicAndPlatformRoutes(
       console.warn('app_config table missing in /auth/status, attempting auto-heal...', err);
       if (env.DB) {
         try {
-          await ensureD1Bootstrap(env.DB);
+          await ensureD1Bootstrap(env.DB, true);
           claimedRow = await db.get<{ value: string }>(
             `SELECT value FROM app_config WHERE key = 'workspace_claimed'`
           );
@@ -438,7 +438,7 @@ export function registerPublicAndPlatformRoutes(
       console.warn('users table missing in /auth/login, attempting auto-heal...', err);
       if (env.DB) {
         try {
-          await ensureD1Bootstrap(env.DB);
+          await ensureD1Bootstrap(env.DB, true);
           userRow = await db.get<{
             id: string;
             email: string;

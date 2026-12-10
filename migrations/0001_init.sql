@@ -373,12 +373,12 @@ INSERT OR IGNORE INTO vendors (id, name, contact_name, email, phone, address, pe
 
 INSERT OR IGNORE INTO users (id, email, name, role, password_hash, department_id, vendor_id, active, is_demo, created_at) VALUES
   ('usr-super', 'krishnadigitalai@gmail.com', 'Krishna (Super Admin)', 'SUPER_ADMIN', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-super-alias', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', 'dept-icu', NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-admin', 'admin.exec@sunmedx.org', 'Dr. Suresh Menon (Medical Dir.)', 'HOSPITAL_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-vendor', 'service@draeger-amc.com', 'Rohan Kulkarni (Dräger AMC)', 'VENDOR', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, 'vend-01', 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-lab', 'lab@nabl-cal.org', 'Priya Iyer (NABL Calibration Lab)', 'CALIBRATION_LAB', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z');
+  ('usr-super-alias', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', 'dept-icu', NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-admin', 'admin.exec@sunmedx.org', 'Dr. Suresh Menon (Medical Dir.)', 'HOSPITAL_ADMIN', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-vendor', 'service@draeger-amc.com', 'Rohan Kulkarni (Dräger AMC)', 'VENDOR', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, 'vend-01', 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-lab', 'lab@nabl-cal.org', 'Priya Iyer (NABL Calibration Lab)', 'CALIBRATION_LAB', 'pbkdf2$100000$0805caa11045047eb60260a2aa5e49e2$9cbead987c7e0aa20cd229258c30d98bea1252ad8cbe0398f5d3045b1565ff82', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z');
 
 INSERT OR IGNORE INTO app_config (key, value) VALUES ('workspace_claimed', '1');
 
