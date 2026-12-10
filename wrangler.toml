@@ -20,3 +20,13 @@ binding = "DB"
 database_name = "sunmedx-cmms-db"
 database_id = "716462c7-5a41-4973-a42f-ab3d7074a7c3"
 migrations_dir = "migrations"
+{
+  // ...
+  "vars": {
+    "APP_URL": "https://demo.sunmedx.sbs",
+    "CORS_ALLOWED_ORIGINS": "https://demo.sunmedx.sbs,https://sunmedx.sbs",
+    "LEAD_ALERT_FROM_EMAIL": "alerts@sunmedx.sbs",
+    "LEAD_ALERT_TO_EMAI": "krishnadigitalai@gmail.com"
+  },
+  // ...
+}
