@@ -5,7 +5,6 @@ import {
   flushOfflineMutations,
   getQueuedMutations,
 } from '../utils/offlineQueue';
-import { handleStaticApiRequest, StaticApiError } from '../utils/staticApiAdapter';
 
 let staticFallbackActive = false;
 
@@ -37,10 +36,53 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const SESSION_STORAGE_KEY = 'sunmedx.session.v1';
+
+interface PersistedSession {
+  token: string;
+  user: AuthUser;
+  tenantBranding: AuthUserTenantBranding | null;
+}
+
+function readStoredSession(): PersistedSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedSession>;
+    if (parsed && typeof parsed.token === 'string' && parsed.token && parsed.user && parsed.user.id) {
+      return {
+        token: parsed.token,
+        user: parsed.user,
+        tenantBranding: parsed.tenantBranding ?? null,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSession(session: PersistedSession | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!session) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+    }
+  } catch {
+    // ignore restricted storage contexts
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [tenantBranding, setTenantBranding] = useState<AuthUserTenantBranding | null>(null);
+  const initialSession = useMemo(() => readStoredSession(), []);
+  const [token, setToken] = useState<string | null>(() => initialSession?.token ?? null);
+  const [user, setUser] = useState<AuthUser | null>(() => initialSession?.user ?? null);
+  const [tenantBranding, setTenantBranding] = useState<AuthUserTenantBranding | null>(
+    () => initialSession?.tenantBranding ?? null
+  );
   const [previewClient, setPreviewClient] = useState<SaasClient | null>(null);
   const [route, setRoute] = useState<string>(() =>
     typeof window !== 'undefined' ? `${window.location.pathname || '/'}${window.location.search || ''}` : '/'
@@ -48,7 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [queuedCount, setQueuedCount] = useState<number>(0);
 
-  const tokenRef = useRef<string | null>(null);
+  const tokenRef = useRef<string | null>(token);
   tokenRef.current = token;
 
   useEffect(() => {
@@ -117,6 +159,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(newUser);
       setTenantBranding(nextBranding);
       setPreviewClient(null);
+      writeStoredSession({ token: newToken, user: newUser, tenantBranding: nextBranding });
     },
     []
   );
@@ -137,6 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setTenantBranding(null);
       setPreviewClient(null);
+      writeStoredSession(null);
       navigate(target);
     },
     [navigate]
@@ -148,6 +192,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
       body: unknown
     ): Promise<T> => {
+      const { handleStaticApiRequest, StaticApiError } = await import('../utils/staticApiAdapter');
       try {
         return await handleStaticApiRequest<T>(relUrl, method, body, tokenRef.current);
       } catch (err) {
@@ -157,6 +202,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(null);
           setTenantBranding(null);
           setPreviewClient(null);
+          writeStoredSession(null);
         }
         throw err;
       }
@@ -244,6 +290,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(null);
           setTenantBranding(null);
           setPreviewClient(null);
+          writeStoredSession(null);
         }
         const errObj = data as { error?: string; code?: string };
         const error = new Error(errObj.error || `Request failed (${res.status})`) as Error & {

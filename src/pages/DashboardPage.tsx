@@ -174,6 +174,7 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
   const [kpis, setKpis] = useState<DashboardKpis | null>(null);
   const [reports, setReports] = useState<ScheduledReport[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [runningChecks, setRunningChecks] = useState(false);
 
   // Overview table filters
@@ -190,6 +191,7 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [kpiData, reportData] = await Promise.all([
         apiFetch<DashboardKpis>('/dashboard/kpis'),
@@ -197,6 +199,8 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
       ]);
       setKpis(kpiData);
       if (section === 'reports') setReports(reportData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load dashboard KPIs.');
     } finally {
       setLoading(false);
     }
@@ -208,9 +212,12 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
 
   const handleRunEscalationChecks = async () => {
     setRunningChecks(true);
+    setError(null);
     try {
       await apiFetch('/system/run-checks', { method: 'POST' });
       await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to run escalation checks.');
     } finally {
       setRunningChecks(false);
     }
@@ -260,6 +267,21 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
 
   return (
     <div className="space-y-6">
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadData()}
+            className="rounded-md bg-[#D9232E] px-3 py-1 text-xs font-semibold text-white hover:bg-[#B91C1C]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* BITS-Inspired Deep Royal Indigo Command Hero Banner */}
       <section className="relative overflow-hidden rounded-xl border border-[#2D2880] border-b-4 border-b-[#D9232E] bg-gradient-to-br from-[#211D70] via-[#1B185D] to-[#14124A] p-6 text-white shadow-sm sm:p-7">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">

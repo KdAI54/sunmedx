@@ -72,6 +72,16 @@ const bootstrappedDbs = new WeakSet<D1Database>();
 
 export async function initializeD1Database(db: D1Database): Promise<{ count: number }> {
   const statements = splitSqlStatements(INIT_D1_SQL);
+  try {
+    if (typeof db.batch === 'function' && statements.length > 0) {
+      await db.batch(statements.map((stmt) => db.prepare(stmt)));
+      bootstrappedDbs.add(db);
+      return { count: statements.length };
+    }
+  } catch (batchErr) {
+    console.warn('D1 batch init fell back to sequential execution:', batchErr);
+  }
+
   let count = 0;
   for (const stmt of statements) {
     try {
@@ -89,22 +99,25 @@ export async function initializeD1Database(db: D1Database): Promise<{ count: num
 export async function ensureD1Bootstrap(db: D1Database, force = false): Promise<void> {
   if (!force && bootstrappedDbs.has(db)) return;
   try {
+    if (!force) {
+      const claimed = await db
+        .prepare("SELECT value FROM app_config WHERE key = 'workspace_claimed'")
+        .first<{ value: string }>()
+        .catch(() => null);
+      if (claimed?.value === '1') {
+        bootstrappedDbs.add(db);
+        return;
+      }
+    }
+
     const tableCheck = await db
-      .prepare("SELECT COUNT(*) as cnt FROM sqlite_master WHERE type='table' AND name IN ('users', 'app_config')")
+      .prepare("SELECT COUNT(*) as cnt FROM sqlite_master WHERE type='table' AND name IN ('users', 'app_config', 'app_blobs')")
       .first<{ cnt: number }>();
-    if (!tableCheck || Number(tableCheck.cnt) < 2) {
+    if (!tableCheck || Number(tableCheck.cnt) < 3) {
       console.log('D1 tables not found. Automatically running schema & seed migration...');
       await initializeD1Database(db);
       console.log('D1 schema & seed migration completed successfully!');
     } else {
-      await db.prepare(`
-        CREATE TABLE IF NOT EXISTS app_blobs (
-          key TEXT PRIMARY KEY,
-          content_type TEXT NOT NULL,
-          data_base64 TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        )
-      `).run();
       const admin = await db
         .prepare("SELECT password_hash FROM users WHERE email = 'krishnadigitalai@gmail.com'")
         .first<{ password_hash: string }>();

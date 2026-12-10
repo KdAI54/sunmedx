@@ -1,21 +1,45 @@
-import React from 'react';
-import { AppLayout } from './components/AppLayout';
+import React, { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { ApiDocsPage, UsersAdminPage } from './pages/AdminAndApiDocsPage';
-import { AssetDetailPage } from './pages/AssetDetailPage';
-import { AssetNewPage } from './pages/AssetNewPage';
-import { AssetsPage } from './pages/AssetsPage';
-import { CalibrationPage } from './pages/CalibrationPage';
-import { CompliancePage } from './pages/CompliancePage';
-import { ContractsAndVendorPage } from './pages/ContractsAndVendorPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { LandingPage } from './pages/LandingPage';
-import { LoginPage } from './pages/LoginPage';
-import { PreventiveMaintenancePage } from './pages/PreventiveMaintenancePage';
-import { SuperAdminConsolePage } from './pages/SuperAdminConsolePage';
-import { WorkOrderDetailPage, WorkOrderNewPage } from './pages/WorkOrderDetailPage';
-import { WorkOrdersPage } from './pages/WorkOrdersPage';
 import type { AccreditationStandard } from './types/cmms';
+
+const AppLayout = lazy(() => import('./components/AppLayout').then((m) => ({ default: m.AppLayout })));
+const ApiDocsPage = lazy(() => import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.ApiDocsPage })));
+const UsersAdminPage = lazy(() => import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.UsersAdminPage })));
+const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage })));
+const AssetNewPage = lazy(() => import('./pages/AssetNewPage').then((m) => ({ default: m.AssetNewPage })));
+const AssetsPage = lazy(() => import('./pages/AssetsPage').then((m) => ({ default: m.AssetsPage })));
+const CalibrationPage = lazy(() => import('./pages/CalibrationPage').then((m) => ({ default: m.CalibrationPage })));
+const CompliancePage = lazy(() => import('./pages/CompliancePage').then((m) => ({ default: m.CompliancePage })));
+const ContractsAndVendorPage = lazy(() =>
+  import('./pages/ContractsAndVendorPage').then((m) => ({ default: m.ContractsAndVendorPage }))
+);
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const PreventiveMaintenancePage = lazy(() =>
+  import('./pages/PreventiveMaintenancePage').then((m) => ({ default: m.PreventiveMaintenancePage }))
+);
+const SuperAdminConsolePage = lazy(() =>
+  import('./pages/SuperAdminConsolePage').then((m) => ({ default: m.SuperAdminConsolePage }))
+);
+const WorkOrderDetailPage = lazy(() =>
+  import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderDetailPage }))
+);
+const WorkOrderNewPage = lazy(() =>
+  import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderNewPage }))
+);
+const WorkOrdersPage = lazy(() => import('./pages/WorkOrdersPage').then((m) => ({ default: m.WorkOrdersPage })));
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="flex min-h-screen items-center justify-center bg-[#F7F8FC] text-[#1A1759] dark:bg-[#0D1025] dark:text-slate-100">
+    <div className="flex flex-col items-center gap-3 text-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#211D70]/25 border-t-[#D9232E] dark:border-white/20 dark:border-t-[#FBBF24]" />
+      <p className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+        Loading SunMedX Workspace...
+      </p>
+    </div>
+  </div>
+);
 
 const RouterView: React.FC = () => {
   const { user, route, navigate, previewClient, activeBranding } = useAuth();
@@ -219,6 +243,10 @@ class AppErrorBoundary extends React.Component<
     return { hasError: true, message: error.message || 'Unexpected application error.' };
   }
 
+  componentDidCatch(error: Error) {
+    console.error('SunMedX UI ErrorBoundary caught error:', error);
+  }
+
   render() {
     if (this.state.hasError) {
       return (
@@ -228,13 +256,22 @@ class AppErrorBoundary extends React.Component<
               SunMedX Console Recovery
             </h1>
             <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">{this.state.message}</p>
-            <button
-              type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-4 rounded-md bg-[#D9232E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C]"
-            >
-              Retry View
-            </button>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: '' })}
+                className="rounded-md bg-[#D9232E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#B91C1C]"
+              >
+                Retry View
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-md border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-[#24284A] dark:bg-[#0D1025] dark:text-slate-200"
+              >
+                Reload Page
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -247,7 +284,9 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <AuthProvider>
-        <RouterView />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <RouterView />
+        </Suspense>
       </AuthProvider>
     </AppErrorBoundary>
   );

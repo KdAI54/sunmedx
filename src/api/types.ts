@@ -67,6 +67,7 @@ export interface RuntimeEnv {
   BREVO_API_KEY?: string;
   RESEND_API_KEY?: string;
   LEAD_ALERT_TO_EMAIL?: string;
+  LEAD_ALERT_TO_EMAI?: string;
   LEAD_ALERT_FROM_EMAIL?: string;
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;

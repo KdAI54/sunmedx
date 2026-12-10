@@ -360,6 +360,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
                 <img
                   src="/src/assets/images/hero_clinical_bme_1796696992581.jpg"
                   alt="Biomedical engineer inspecting ICU ventilation and patient monitoring instrumentation"
+                  decoding="async"
+                  fetchPriority="high"
                   referrerPolicy="no-referrer"
                   onError={() => setHeroImgFailed(true)}
                   className="h-full w-full object-cover"
@@ -465,6 +467,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
                 <img
                   src="/src/assets/images/calibration_metrology_lab_1796696993226.jpg"
                   alt="Biomedical metrology workbench conducting infusion pump and defibrillator calibration"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setLabImgFailed(true)}
                   className="h-full w-full object-cover"

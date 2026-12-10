@@ -16,6 +16,7 @@ import {
   hashPasswordPortable,
   randomHex,
   randomId,
+  resolveEffectiveSessionSecret,
   signSessionTokenPortable,
   timingSafeEqualBytes,
   verifyPasswordPortable,
@@ -378,7 +379,8 @@ export function registerPublicAndPlatformRoutes(
       nowIso,
     ]);
 
-    const token = await signSessionTokenPortable(adminId, adminRole, env.SESSION_SECRET);
+    const sessionSecret = await resolveEffectiveSessionSecret(db, env.SESSION_SECRET);
+    const token = await signSessionTokenPortable(adminId, adminRole, sessionSecret);
     const userPayload = {
       id: adminId,
       email: cleanEmail,
@@ -490,7 +492,8 @@ export function registerPublicAndPlatformRoutes(
       return c.json({ error: 'Invalid credentials' }, 401);
     }
 
-    const token = await signSessionTokenPortable(userRow.id, userRow.role, env.SESSION_SECRET);
+    const sessionSecret = await resolveEffectiveSessionSecret(db, env.SESSION_SECRET);
+    const token = await signSessionTokenPortable(userRow.id, userRow.role, sessionSecret);
     const userPayload = {
       id: userRow.id,
       email: userRow.email,

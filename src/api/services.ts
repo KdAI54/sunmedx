@@ -62,7 +62,7 @@ function parseEmailAddress(raw: string, fallbackName: string): { name: string; e
 export function isLeadEmailConfiguredEnv(env: RuntimeEnv): boolean {
   const brevoKey = env.BREVO_API_KEY?.trim();
   const resendKey = env.RESEND_API_KEY?.trim();
-  const toEmail = env.LEAD_ALERT_TO_EMAIL?.trim();
+  const toEmail = (env.LEAD_ALERT_TO_EMAIL || env.LEAD_ALERT_TO_EMAI)?.trim();
   if (!toEmail || !toEmail.includes('@')) return false;
   if (brevoKey) {
     const parsedFrom = parseEmailAddress(env.LEAD_ALERT_FROM_EMAIL || '', 'SunMedX Lead Alerts');
@@ -77,7 +77,7 @@ export async function sendLeadAlertEmailEnv(
 ): Promise<LeadEmailResult> {
   const brevoKey = env.BREVO_API_KEY?.trim();
   const resendKey = env.RESEND_API_KEY?.trim();
-  const toEmail = env.LEAD_ALERT_TO_EMAIL?.trim();
+  const toEmail = (env.LEAD_ALERT_TO_EMAIL || env.LEAD_ALERT_TO_EMAI)?.trim();
   const rawFrom = env.LEAD_ALERT_FROM_EMAIL?.trim() || '';
 
   if (!toEmail || !toEmail.includes('@') || (!brevoKey && !resendKey)) {

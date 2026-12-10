@@ -1,9 +1,12 @@
 import type { UserRole } from '../types/cmms.ts';
+import type { DbClient } from './types.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 let cachedEphemeralSecret = '';
+const dbSessionSecretCache = new WeakMap<DbClient, string>();
+const dbSessionSecretInFlight = new WeakMap<DbClient, Promise<string>>();
 
 export function getEffectiveSessionSecret(configuredSecret?: string): string {
   const trimmed = configuredSecret?.trim();
@@ -14,6 +17,52 @@ export function getEffectiveSessionSecret(configuredSecret?: string): string {
     cachedEphemeralSecret = toHex(bytes);
   }
   return cachedEphemeralSecret;
+}
+
+export async function resolveEffectiveSessionSecret(
+  db: DbClient,
+  configuredSecret?: string
+): Promise<string> {
+  const trimmed = configuredSecret?.trim();
+  if (trimmed) return trimmed;
+
+  const cached = dbSessionSecretCache.get(db);
+  if (cached) return cached;
+
+  const pending = dbSessionSecretInFlight.get(db);
+  if (pending) return pending;
+
+  const loadPromise = (async () => {
+    try {
+      const existing = await db
+        .get<{ value: string }>(`SELECT value FROM app_config WHERE key = 'session_secret'`)
+        .catch(() => undefined);
+      if (existing?.value && existing.value.trim().length >= 16) {
+        const val = existing.value.trim();
+        dbSessionSecretCache.set(db, val);
+        return val;
+      }
+
+      const candidate = randomHex(32);
+      await db
+        .run(`INSERT OR IGNORE INTO app_config (key, value) VALUES ('session_secret', ?)`, [candidate])
+        .catch(() => undefined);
+
+      const confirmed = await db
+        .get<{ value: string }>(`SELECT value FROM app_config WHERE key = 'session_secret'`)
+        .catch(() => undefined);
+      const resolved = confirmed?.value?.trim() || candidate;
+      dbSessionSecretCache.set(db, resolved);
+      return resolved;
+    } catch {
+      return getEffectiveSessionSecret(configuredSecret);
+    } finally {
+      dbSessionSecretInFlight.delete(db);
+    }
+  })();
+
+  dbSessionSecretInFlight.set(db, loadPromise);
+  return loadPromise;
 }
 
 export function toHex(bytes: Uint8Array): string {

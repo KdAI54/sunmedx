@@ -1,6 +1,6 @@
 import type { Context, Next } from 'hono';
 import type { UserRole } from '../types/cmms.ts';
-import { verifySessionTokenPortable } from './crypto.ts';
+import { resolveEffectiveSessionSecret, verifySessionTokenPortable } from './crypto.ts';
 import type { ApiContextVars } from './types.ts';
 
 export type ApiContext = Context<{ Variables: ApiContextVars }>;
@@ -37,12 +37,12 @@ export async function requireAuthMiddleware(c: ApiContext, next: Next) {
     return c.json({ error: 'Authentication required' }, 401);
   }
   const token = authHeader.slice('Bearer '.length).trim();
-  const payload = await verifySessionTokenPortable(token, c.get('env').SESSION_SECRET);
+  const db = c.get('db');
+  const sessionSecret = await resolveEffectiveSessionSecret(db, c.get('env').SESSION_SECRET);
+  const payload = await verifySessionTokenPortable(token, sessionSecret);
   if (!payload) {
     return c.json({ error: 'Invalid or expired session token' }, 401);
   }
-
-  const db = c.get('db');
   const row = await db.get<{
     id: string;
     email: string;

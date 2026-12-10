@@ -25,7 +25,7 @@ export const LoginPage: React.FC = () => {
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 6000);
+    const timer = window.setTimeout(() => controller.abort(), 12000);
 
     apiFetch<AuthStatusResponse>('/auth/status', { signal: controller.signal })
       .then((res) => {
