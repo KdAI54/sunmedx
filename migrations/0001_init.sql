@@ -368,12 +368,15 @@ INSERT OR IGNORE INTO vendors (id, name, contact_name, email, phone, address, pe
   ('vend-02', 'GE Healthcare Precision Care', 'Sneha Nair', 'support@ge-precision.in', '+91 22 6120 4400', 'BKC Tower B, Mumbai 400051', 87.6, 3.4, 84.0, 89.5, 1);
 
 INSERT OR IGNORE INTO users (id, email, name, role, password_hash, department_id, vendor_id, active, is_demo, created_at) VALUES
-  ('usr-super', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', '', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', '', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', '', 'dept-icu', NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-admin', 'admin.exec@sunmedx.org', 'Dr. Suresh Menon (Medical Dir.)', 'HOSPITAL_ADMIN', '', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-vendor', 'service@draeger-amc.com', 'Rohan Kulkarni (Dräger AMC)', 'VENDOR', '', NULL, 'vend-01', 1, 0, '2026-12-02T10:00:00.000Z'),
-  ('usr-lab', 'lab@nabl-cal.org', 'Priya Iyer (NABL Calibration Lab)', 'CALIBRATION_LAB', '', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z');
+  ('usr-super', 'krishnadigitalai@gmail.com', 'Krishna (Super Admin)', 'SUPER_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-super-alias', 'admin@sunmedx.org', 'Workspace Super Admin', 'SUPER_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-head', 'bme.head@sunmedx.org', 'Ananya Sharma (BME Head)', 'BME_HEAD', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-tech', 'tech@sunmedx.org', 'Rajesh Patel (Sr. BME Tech)', 'BME_TECHNICIAN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', 'dept-icu', NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-admin', 'admin.exec@sunmedx.org', 'Dr. Suresh Menon (Medical Dir.)', 'HOSPITAL_ADMIN', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-vendor', 'service@draeger-amc.com', 'Rohan Kulkarni (Dräger AMC)', 'VENDOR', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, 'vend-01', 1, 0, '2026-12-02T10:00:00.000Z'),
+  ('usr-lab', 'lab@nabl-cal.org', 'Priya Iyer (NABL Calibration Lab)', 'CALIBRATION_LAB', 'pbkdf2$100000$09d76ccbd216a93e54ac72ee359b7215$dff687dfa24c755fe2f3bd6c424548842acbfdf750665ba10e7768d76afe5437', NULL, NULL, 1, 0, '2026-12-02T10:00:00.000Z');
+
+INSERT OR IGNORE INTO app_config (key, value) VALUES ('workspace_claimed', '1');
 
 -- Seed 20 Medical Equipment Assets
 INSERT OR IGNORE INTO assets (
