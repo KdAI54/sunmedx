@@ -1,8 +1,10 @@
 import React, { lazy, Suspense } from 'react';
 import { AppLayout } from './components/AppLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { SuperAdminConsolePage } from './pages/SuperAdminConsolePage';
 import type { AccreditationStandard } from './types/cmms';
 
 const CHUNK_RETRY_STORAGE_KEY = 'sunmedx.chunk_reload_at';
@@ -60,14 +62,8 @@ const CompliancePage = lazyWithRetry(() =>
 const ContractsAndVendorPage = lazyWithRetry(() =>
   import('./pages/ContractsAndVendorPage').then((m) => ({ default: m.ContractsAndVendorPage }))
 );
-const DashboardPage = lazyWithRetry(() =>
-  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
-);
 const PreventiveMaintenancePage = lazyWithRetry(() =>
   import('./pages/PreventiveMaintenancePage').then((m) => ({ default: m.PreventiveMaintenancePage }))
-);
-const SuperAdminConsolePage = lazyWithRetry(() =>
-  import('./pages/SuperAdminConsolePage').then((m) => ({ default: m.SuperAdminConsolePage }))
 );
 const WorkOrderDetailPage = lazyWithRetry(() =>
   import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderDetailPage }))
@@ -80,11 +76,11 @@ const WorkOrdersPage = lazyWithRetry(() =>
 );
 
 const RouteLoadingFallback: React.FC = () => (
-  <div className="flex min-h-screen items-center justify-center bg-[#F7F8FC] text-[#1A1759] dark:bg-[#0D1025] dark:text-slate-100">
+  <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 p-8 text-[#1A1759] dark:border-[#24284A] dark:bg-[#141836]/80 dark:text-slate-100">
     <div className="flex flex-col items-center gap-3 text-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#211D70]/25 border-t-[#D9232E] dark:border-white/20 dark:border-t-[#FBBF24]" />
+      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#211D70]/25 border-t-[#D9232E] dark:border-white/20 dark:border-t-[#FBBF24]" />
       <p className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-        Loading SunMedX Workspace...
+        Loading module...
       </p>
     </div>
   </div>
@@ -119,7 +115,9 @@ const RouterView: React.FC = () => {
         {defaultTarget === '/super-admin' ? (
           <SuperAdminConsolePage section="overview" />
         ) : defaultTarget === '/vendor-portal' ? (
-          <ContractsAndVendorPage mode="vendor-portal" />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <ContractsAndVendorPage mode="vendor-portal" />
+          </Suspense>
         ) : (
           <DashboardPage section="overview" />
         )}
@@ -249,7 +247,11 @@ const RouterView: React.FC = () => {
     page = isModuleDisabled('API_DOCS') ? renderModuleBlocked('API Explorer') : <ApiDocsPage />;
   }
 
-  return <AppLayout>{page}</AppLayout>;
+  return (
+    <AppLayout>
+      <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
+    </AppLayout>
+  );
 };
 
 const AppAccessDenied: React.FC<{ onReturn: () => void }> = ({ onReturn }) => (
@@ -333,9 +335,7 @@ export default function App() {
   return (
     <AppErrorBoundary>
       <AuthProvider>
-        <Suspense fallback={<RouteLoadingFallback />}>
-          <RouterView />
-        </Suspense>
+        <RouterView />
       </AuthProvider>
     </AppErrorBoundary>
   );

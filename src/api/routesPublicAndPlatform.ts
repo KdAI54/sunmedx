@@ -1004,33 +1004,34 @@ export function registerPublicAndPlatformRoutes(
     const db = c.get('db');
     const env = c.get('env');
 
-    const clientRows = await db.all<Record<string, unknown>>(
-      `SELECT c.*, p.name as plan_name
-       FROM saas_clients c
-       LEFT JOIN subscription_plans p ON c.plan_id = p.id
-       ORDER BY c.created_at DESC`
-    );
-    const clients = clientRows.map(mapClientRow);
+    const [clientRows, planRows, invoiceRows, openLeadsRow, gatewayConfig] = await Promise.all([
+      db.all<Record<string, unknown>>(
+        `SELECT c.*, p.name as plan_name
+         FROM saas_clients c
+         LEFT JOIN subscription_plans p ON c.plan_id = p.id
+         ORDER BY c.created_at DESC`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT * FROM subscription_plans ORDER BY monthly_price_inr ASC`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT i.*, c.name as client_name, p.name as plan_name
+         FROM saas_invoices i
+         LEFT JOIN saas_clients c ON i.client_id = c.id
+         LEFT JOIN subscription_plans p ON i.plan_id = p.id
+         ORDER BY i.created_at DESC
+         LIMIT 100`
+      ),
+      db.get<{ cnt: number }>(
+        `SELECT COUNT(*) as cnt FROM demo_requests WHERE status IN ('NEW', 'CONTACTED', 'QUALIFIED', 'DEMO_SCHEDULED')`
+      ),
+      getGatewayConfigAsync(db, env),
+    ]);
 
-    const planRows = await db.all<Record<string, unknown>>(
-      `SELECT * FROM subscription_plans ORDER BY monthly_price_inr ASC`
-    );
+    const clients = clientRows.map(mapClientRow);
     const plans = planRows.map(mapPlanRow);
     const planMap = new Map(plans.map((p) => [p.id, p]));
-
-    const invoiceRows = await db.all<Record<string, unknown>>(
-      `SELECT i.*, c.name as client_name, p.name as plan_name
-       FROM saas_invoices i
-       LEFT JOIN saas_clients c ON i.client_id = c.id
-       LEFT JOIN subscription_plans p ON i.plan_id = p.id
-       ORDER BY i.created_at DESC
-       LIMIT 100`
-    );
     const invoices = invoiceRows.map(mapInvoiceRow);
-
-    const openLeadsRow = await db.get<{ cnt: number }>(
-      `SELECT COUNT(*) as cnt FROM demo_requests WHERE status IN ('NEW', 'CONTACTED', 'QUALIFIED', 'DEMO_SCHEDULED')`
-    );
 
     let mrrInr = 0;
     let mrrUsd = 0;
@@ -1057,7 +1058,7 @@ export function registerPublicAndPlatformRoutes(
       clients,
       plans,
       invoices,
-      gatewayConfig: await getGatewayConfigAsync(db, env),
+      gatewayConfig,
     });
   });
 

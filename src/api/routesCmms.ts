@@ -1788,27 +1788,76 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
   // Dashboard & Analytics (Module 7)
   api.get('/dashboard/kpis', requireAuthMiddleware, async (c) => {
     const db = c.get('db');
-    const hospital = await db.get<{ id: string; name: string; code: string; city: string }>(
-      `SELECT id, name, code, city FROM hospitals LIMIT 1`
-    );
-    const deptRows = await db.all<{ id: string; name: string; floor: string; headName: string }>(
-      `SELECT id, name, floor, head_name as headName FROM departments ORDER BY name`
-    );
-    const assetRows = await db.all<Record<string, unknown>>(
-      `SELECT a.*, d.name as department_name FROM assets a LEFT JOIN departments d ON d.id = a.department_id`
-    );
-    const assets = assetRows.map(mapAssetRow);
+    const [
+      hospital,
+      deptRows,
+      assetRows,
+      woRows,
+      pmScheduleRows,
+      calRows,
+      complianceRawRows,
+      contractRawRows,
+      recentActivity,
+      vendorSummary,
+      capaCountRow,
+    ] = await Promise.all([
+      db.get<{ id: string; name: string; code: string; city: string }>(
+        `SELECT id, name, code, city FROM hospitals LIMIT 1`
+      ),
+      db.all<{ id: string; name: string; floor: string; headName: string }>(
+        `SELECT id, name, floor, head_name as headName FROM departments ORDER BY name`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT a.*, d.name as department_name FROM assets a LEFT JOIN departments d ON d.id = a.department_id`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality
+         FROM work_orders wo JOIN assets a ON a.id = wo.asset_id`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT pm.*, a.name as asset_name, a.criticality as asset_criticality, d.name as department_name
+         FROM preventive_maintenance_schedules pm
+         JOIN assets a ON a.id = pm.asset_id
+         LEFT JOIN departments d ON d.id = a.department_id
+         ORDER BY pm.next_due_at ASC`
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT c.*, a.name as asset_name, a.serial_number as asset_serial, d.name as department_name
+         FROM calibrations c
+         JOIN assets a ON a.id = c.asset_id
+         LEFT JOIN departments d ON d.id = a.department_id
+         ORDER BY c.next_due_at ASC`
+      ),
+      db.all<Record<string, unknown>>(`SELECT * FROM compliance_records`),
+      db.all<Record<string, unknown>>(`SELECT * FROM contracts`),
+      db.all(
+        `SELECT act.id, act.work_order_id as workOrderId, act.action, act.from_status as fromStatus,
+                act.to_status as toStatus, act.note, act.performed_by as performedBy, act.created_at as createdAt,
+                wo.asset_id as assetId, a.name as assetName, wo.priority as priority
+         FROM work_order_activity act
+         JOIN work_orders wo ON wo.id = act.work_order_id
+         JOIN assets a ON a.id = wo.asset_id
+         ORDER BY act.created_at DESC
+         LIMIT 8`
+      ),
+      db.all(
+        `SELECT id, name, contact_name as contactName, performance_score as performanceScore,
+                avg_response_time as avgResponseTime, first_time_fix_rate as firstTimeFixRate,
+                sla_compliance_rate as slaComplianceRate
+         FROM vendors ORDER BY performance_score DESC`
+      ),
+      db.get<{ total: number; verified: number | null }>(
+        `SELECT COUNT(*) as total, SUM(CASE WHEN action_status = 'VERIFIED' THEN 1 ELSE 0 END) as verified FROM capa_records`
+      ),
+    ]);
 
-    const woRows = await db.all<Record<string, unknown>>(
-      `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality
-       FROM work_orders wo JOIN assets a ON a.id = wo.asset_id`
-    );
+    const assets = assetRows.map(mapAssetRow);
     const workOrders = woRows.map(mapWorkOrderRow);
 
-    const pmRows = await db.all<Record<string, unknown>>(`SELECT * FROM preventive_maintenance_schedules`);
-    const completedOrOnTimePms = pmRows.filter((p) => p.status !== 'OVERDUE').length;
-    const overduePmCount = pmRows.filter((p) => p.status === 'OVERDUE').length;
-    const pmComplianceRate = pmRows.length > 0 ? Math.round((completedOrOnTimePms / pmRows.length) * 100) : 100;
+    const completedOrOnTimePms = pmScheduleRows.filter((p) => p.status !== 'OVERDUE').length;
+    const overduePmCount = pmScheduleRows.filter((p) => p.status === 'OVERDUE').length;
+    const pmComplianceRate =
+      pmScheduleRows.length > 0 ? Math.round((completedOrOnTimePms / pmScheduleRows.length) * 100) : 100;
 
     const { mtbfHours, mttrHours } = calculateMtbfAndMttr(assets, workOrders);
     const openWos = workOrders.filter((w) => w.status !== 'CLOSED');
@@ -1852,13 +1901,6 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       avgResponseHours: Number((1.4 + t.breached * 0.8).toFixed(1)),
     }));
 
-    const pmScheduleRows = await db.all<Record<string, unknown>>(
-      `SELECT pm.*, a.name as asset_name, a.criticality as asset_criticality, d.name as department_name
-       FROM preventive_maintenance_schedules pm
-       JOIN assets a ON a.id = pm.asset_id
-       LEFT JOIN departments d ON d.id = a.department_id
-       ORDER BY pm.next_due_at ASC`
-    );
     const weekCutoffMs = nowMs + 7 * 24 * 60 * 60 * 1000;
     const pmDueThisWeek = pmScheduleRows
       .map(mapPmRow)
@@ -1868,13 +1910,6 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
         daysUntilDue: Math.ceil((new Date(pm.nextDueAt).getTime() - nowMs) / (1000 * 60 * 60 * 24)),
       }));
 
-    const calRows = await db.all<Record<string, unknown>>(
-      `SELECT c.*, a.name as asset_name, a.serial_number as asset_serial, d.name as department_name
-       FROM calibrations c
-       JOIN assets a ON a.id = c.asset_id
-       LEFT JOIN departments d ON d.id = a.department_id
-       ORDER BY c.next_due_at ASC`
-    );
     const mappedCals = calRows.map(mapCalibrationRow);
     const fourteenDayCutoffMs = nowMs + 14 * 24 * 60 * 60 * 1000;
     const calibrationsExpiringSoon = mappedCals
@@ -1884,9 +1919,7 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
         daysUntilDue: Math.ceil((new Date(cal.nextDueAt).getTime() - nowMs) / (1000 * 60 * 60 * 24)),
       }));
 
-    const complianceRecords = (
-      await db.all<Record<string, unknown>>(`SELECT * FROM compliance_records`)
-    ).map(mapComplianceRow);
+    const complianceRecords = complianceRawRows.map(mapComplianceRow);
     const complianceSummary = calculateComplianceReadiness(complianceRecords);
 
     const departmentSummary = deptRows.map((dept) => {
@@ -1923,7 +1956,7 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       DECOMMISSIONED: assets.filter((a) => a.status === 'DECOMMISSIONED').length,
     };
 
-    const contractRows = (await db.all<Record<string, unknown>>(`SELECT * FROM contracts`)).map(mapContractRow);
+    const contractRows = contractRawRows.map(mapContractRow);
     const warrantyCutoffMs = nowMs + 90 * 24 * 60 * 60 * 1000;
     const underWarrantyCount = assets.filter((a) => new Date(a.warrantyExpiry).getTime() > nowMs).length;
     const expiringWarrantyCount = assets.filter((a) => {
@@ -1940,28 +1973,6 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       totalContractValue: contractRows.reduce((sum, ct) => sum + ct.contractValue, 0),
     };
 
-    const recentActivity = await db.all(
-      `SELECT act.id, act.work_order_id as workOrderId, act.action, act.from_status as fromStatus,
-              act.to_status as toStatus, act.note, act.performed_by as performedBy, act.created_at as createdAt,
-              wo.asset_id as assetId, a.name as assetName, wo.priority as priority
-       FROM work_order_activity act
-       JOIN work_orders wo ON wo.id = act.work_order_id
-       JOIN assets a ON a.id = wo.asset_id
-       ORDER BY act.created_at DESC
-       LIMIT 8`
-    );
-
-    const vendorSummary = await db.all(
-      `SELECT id, name, contact_name as contactName, performance_score as performanceScore,
-              avg_response_time as avgResponseTime, first_time_fix_rate as firstTimeFixRate,
-              sla_compliance_rate as slaComplianceRate
-       FROM vendors ORDER BY performance_score DESC`
-    );
-
-    const capaCountRow = await db.get<{ total: number; verified: number | null }>(
-      `SELECT COUNT(*) as total, SUM(CASE WHEN action_status = 'VERIFIED' THEN 1 ELSE 0 END) as verified FROM capa_records`
-    );
-
     return c.json({
       hospital: hospital ?? { id: 'hosp-01', name: 'SunMedX Flagship Medical Center', code: 'SMX-MUM-01', city: 'Mumbai' },
       totalAssets: assets.length,
@@ -1969,7 +1980,7 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       mtbfHours,
       mttrHours,
       pmComplianceRate,
-      totalPmSchedules: pmRows.length,
+      totalPmSchedules: pmScheduleRows.length,
       overduePmCount,
       totalCalibrations: mappedCals.length,
       failedCalibrationsCount: mappedCals.filter((cal) => cal.result === 'FAIL').length,
