@@ -1,34 +1,83 @@
 import React, { lazy, Suspense } from 'react';
+import { AppLayout } from './components/AppLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { LandingPage } from './pages/LandingPage';
+import { LoginPage } from './pages/LoginPage';
 import type { AccreditationStandard } from './types/cmms';
 
-const AppLayout = lazy(() => import('./components/AppLayout').then((m) => ({ default: m.AppLayout })));
-const ApiDocsPage = lazy(() => import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.ApiDocsPage })));
-const UsersAdminPage = lazy(() => import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.UsersAdminPage })));
-const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage })));
-const AssetNewPage = lazy(() => import('./pages/AssetNewPage').then((m) => ({ default: m.AssetNewPage })));
-const AssetsPage = lazy(() => import('./pages/AssetsPage').then((m) => ({ default: m.AssetsPage })));
-const CalibrationPage = lazy(() => import('./pages/CalibrationPage').then((m) => ({ default: m.CalibrationPage })));
-const CompliancePage = lazy(() => import('./pages/CompliancePage').then((m) => ({ default: m.CompliancePage })));
-const ContractsAndVendorPage = lazy(() =>
+const CHUNK_RETRY_STORAGE_KEY = 'sunmedx.chunk_reload_at';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (firstErr) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      try {
+        return await factory();
+      } catch (secondErr) {
+        if (typeof window !== 'undefined') {
+          try {
+            const lastReload = Number(window.sessionStorage.getItem(CHUNK_RETRY_STORAGE_KEY) || '0');
+            if (!lastReload || Date.now() - lastReload > 15_000) {
+              window.sessionStorage.setItem(CHUNK_RETRY_STORAGE_KEY, String(Date.now()));
+              window.location.reload();
+              return new Promise<{ default: T }>(() => {});
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+        throw secondErr ?? firstErr;
+      }
+    }
+  });
+}
+
+const ApiDocsPage = lazyWithRetry(() =>
+  import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.ApiDocsPage }))
+);
+const UsersAdminPage = lazyWithRetry(() =>
+  import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.UsersAdminPage }))
+);
+const AssetDetailPage = lazyWithRetry(() =>
+  import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage }))
+);
+const AssetNewPage = lazyWithRetry(() =>
+  import('./pages/AssetNewPage').then((m) => ({ default: m.AssetNewPage }))
+);
+const AssetsPage = lazyWithRetry(() =>
+  import('./pages/AssetsPage').then((m) => ({ default: m.AssetsPage }))
+);
+const CalibrationPage = lazyWithRetry(() =>
+  import('./pages/CalibrationPage').then((m) => ({ default: m.CalibrationPage }))
+);
+const CompliancePage = lazyWithRetry(() =>
+  import('./pages/CompliancePage').then((m) => ({ default: m.CompliancePage }))
+);
+const ContractsAndVendorPage = lazyWithRetry(() =>
   import('./pages/ContractsAndVendorPage').then((m) => ({ default: m.ContractsAndVendorPage }))
 );
-const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
-const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
-const PreventiveMaintenancePage = lazy(() =>
+const DashboardPage = lazyWithRetry(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const PreventiveMaintenancePage = lazyWithRetry(() =>
   import('./pages/PreventiveMaintenancePage').then((m) => ({ default: m.PreventiveMaintenancePage }))
 );
-const SuperAdminConsolePage = lazy(() =>
+const SuperAdminConsolePage = lazyWithRetry(() =>
   import('./pages/SuperAdminConsolePage').then((m) => ({ default: m.SuperAdminConsolePage }))
 );
-const WorkOrderDetailPage = lazy(() =>
+const WorkOrderDetailPage = lazyWithRetry(() =>
   import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderDetailPage }))
 );
-const WorkOrderNewPage = lazy(() =>
+const WorkOrderNewPage = lazyWithRetry(() =>
   import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderNewPage }))
 );
-const WorkOrdersPage = lazy(() => import('./pages/WorkOrdersPage').then((m) => ({ default: m.WorkOrdersPage })));
+const WorkOrdersPage = lazyWithRetry(() =>
+  import('./pages/WorkOrdersPage').then((m) => ({ default: m.WorkOrdersPage }))
+);
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="flex min-h-screen items-center justify-center bg-[#F7F8FC] text-[#1A1759] dark:bg-[#0D1025] dark:text-slate-100">
