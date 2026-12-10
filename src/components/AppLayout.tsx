@@ -330,8 +330,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   useEffect(() => {
-    loadNotifications();
-  }, [route, user?.id]);
+    if (!user?.id) {
+      setNotifications([]);
+      return;
+    }
+    void loadNotifications();
+    const timer = window.setInterval(() => {
+      void loadNotifications();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [user?.id]);
 
   // Keyboard shortcut Cmd/Ctrl + K for console search
   useEffect(() => {

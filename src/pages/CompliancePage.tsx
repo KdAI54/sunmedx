@@ -122,6 +122,7 @@ export const CompliancePage: React.FC<{
     if (mode === 'binder') {
       apiFetch<AuditBinderPayload>(`/compliance/binder?standard=${binderStandard}`)
         .then(setBinderData)
+        .catch(() => {})
         .finally(() => setLoading(false));
     } else {
       apiFetch<{ summary: ComplianceSummary; records: ComplianceRecord[] }>('/compliance/score')
@@ -129,6 +130,7 @@ export const CompliancePage: React.FC<{
           setSummary(res.summary);
           setRecords(res.records);
         })
+        .catch(() => {})
         .finally(() => setLoading(false));
     }
   };
@@ -171,7 +173,7 @@ export const CompliancePage: React.FC<{
 
       setBinderProgress(94);
       setBinderStage('Rendering multi-section PDF Audit Binder...');
-      const fileName = buildAuditBinderPdf(payload, binderStandard);
+      const fileName = await buildAuditBinderPdf(payload, binderStandard);
 
       setBinderProgress(100);
       setBinderStage(`Audit binder ready: ${fileName}`);
@@ -200,7 +202,7 @@ export const CompliancePage: React.FC<{
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => buildAuditBinderPdf(binderData, binderStandard)}
+              onClick={() => void buildAuditBinderPdf(binderData, binderStandard)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D9E75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#178562]"
             >
               <Download className="h-4 w-4" />
@@ -750,7 +752,7 @@ export const CompliancePage: React.FC<{
               {!generatingBinder && lastBinderPayload && (
                 <button
                   type="button"
-                  onClick={() => buildAuditBinderPdf(lastBinderPayload, binderStandard)}
+                  onClick={() => void buildAuditBinderPdf(lastBinderPayload, binderStandard)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                 >
                   <Download className="h-3.5 w-3.5" />

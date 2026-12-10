@@ -30,6 +30,7 @@ export const UsersAdminPage: React.FC = () => {
       .then((rows) =>
         setUsers(inDemoOrTenantView ? rows.filter((r) => r.role !== 'SUPER_ADMIN') : rows)
       )
+      .catch((e2) => setErr(e2 instanceof Error ? e2.message : 'Unable to load users.'))
       .finally(() => setLoading(false));
   }, [apiFetch, inDemoOrTenantView]);
 
@@ -166,7 +167,7 @@ export const ApiDocsPage: React.FC = () => {
   const [probing, setProbing] = useState(false);
 
   useEffect(() => {
-    apiFetch<typeof spec>('/openapi.json').then(setSpec);
+    apiFetch<typeof spec>('/openapi.json').then(setSpec).catch(() => {});
   }, [apiFetch]);
 
   const rows = React.useMemo(() => {

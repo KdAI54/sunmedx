@@ -132,33 +132,40 @@ export const SuperAdminConsolePage: React.FC<{ section: SuperAdminSection }> = (
   const [creatingCheckout, setCreatingCheckout] = useState(false);
   const [settlingInvoiceId, setSettlingInvoiceId] = useState<string | null>(null);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<PlatformOverviewResponse>('/platform/overview');
-      setOverview(res);
-      setGwConfig(res.gatewayConfig);
-      if (res.clients.length > 0) {
-        setSelectedClientId((prev) =>
-          prev && res.clients.some((c) => c.id === prev) ? prev : res.clients[0].id
-        );
-        setCheckoutClientId((prev) =>
-          prev && res.clients.some((c) => c.id === prev) ? prev : res.clients[0].id
-        );
+  const loadOverview = useCallback(
+    async (forceRefresh = false) => {
+      if (!overview || forceRefresh) {
+        setLoading(true);
       }
-      if (res.plans.length > 0) {
-        setCheckoutPlanId((prev) => prev || res.plans[res.plans.length - 1].id);
+      setError(null);
+      try {
+        const res = await apiFetch<PlatformOverviewResponse>('/platform/overview', {
+          bypassCache: forceRefresh,
+        });
+        setOverview(res);
+        setGwConfig(res.gatewayConfig);
+        if (res.clients.length > 0) {
+          setSelectedClientId((prev) =>
+            prev && res.clients.some((c) => c.id === prev) ? prev : res.clients[0].id
+          );
+          setCheckoutClientId((prev) =>
+            prev && res.clients.some((c) => c.id === prev) ? prev : res.clients[0].id
+          );
+        }
+        if (res.plans.length > 0) {
+          setCheckoutPlanId((prev) => prev || res.plans[res.plans.length - 1].id);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to load Super Admin control plane.');
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load Super Admin control plane.');
-    } finally {
-      setLoading(false);
-    }
-  }, [apiFetch]);
+    },
+    [apiFetch]
+  );
 
   useEffect(() => {
-    loadOverview();
+    void loadOverview(false);
   }, [loadOverview]);
 
   // Honor ?clientId= query parameter if navigated from Converted Lead link
@@ -517,7 +524,7 @@ export const SuperAdminConsolePage: React.FC<{ section: SuperAdminSection }> = (
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={loadOverview}
+                onClick={() => void loadOverview(true)}
                 className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#211D70] hover:bg-slate-50 dark:border-[#24284A] dark:bg-[#141836] dark:text-slate-200"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />

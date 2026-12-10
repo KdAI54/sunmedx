@@ -1,90 +1,21 @@
-import React, { lazy, Suspense } from 'react';
+import React from 'react';
 import { AppLayout } from './components/AppLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ApiDocsPage, UsersAdminPage } from './pages/AdminAndApiDocsPage';
+import { AssetDetailPage } from './pages/AssetDetailPage';
+import { AssetNewPage } from './pages/AssetNewPage';
+import { AssetsPage } from './pages/AssetsPage';
+import { CalibrationPage } from './pages/CalibrationPage';
+import { CompliancePage } from './pages/CompliancePage';
+import { ContractsAndVendorPage } from './pages/ContractsAndVendorPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { PreventiveMaintenancePage } from './pages/PreventiveMaintenancePage';
 import { SuperAdminConsolePage } from './pages/SuperAdminConsolePage';
+import { WorkOrderDetailPage, WorkOrderNewPage } from './pages/WorkOrderDetailPage';
+import { WorkOrdersPage } from './pages/WorkOrdersPage';
 import type { AccreditationStandard } from './types/cmms';
-
-const CHUNK_RETRY_STORAGE_KEY = 'sunmedx.chunk_reload_at';
-
-function lazyWithRetry<T extends React.ComponentType<any>>(
-  factory: () => Promise<{ default: T }>
-): React.LazyExoticComponent<T> {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (firstErr) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      try {
-        return await factory();
-      } catch (secondErr) {
-        if (typeof window !== 'undefined') {
-          try {
-            const lastReload = Number(window.sessionStorage.getItem(CHUNK_RETRY_STORAGE_KEY) || '0');
-            if (!lastReload || Date.now() - lastReload > 15_000) {
-              window.sessionStorage.setItem(CHUNK_RETRY_STORAGE_KEY, String(Date.now()));
-              window.location.reload();
-              return new Promise<{ default: T }>(() => {});
-            }
-          } catch {
-            // ignore storage errors
-          }
-        }
-        throw secondErr ?? firstErr;
-      }
-    }
-  });
-}
-
-const ApiDocsPage = lazyWithRetry(() =>
-  import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.ApiDocsPage }))
-);
-const UsersAdminPage = lazyWithRetry(() =>
-  import('./pages/AdminAndApiDocsPage').then((m) => ({ default: m.UsersAdminPage }))
-);
-const AssetDetailPage = lazyWithRetry(() =>
-  import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage }))
-);
-const AssetNewPage = lazyWithRetry(() =>
-  import('./pages/AssetNewPage').then((m) => ({ default: m.AssetNewPage }))
-);
-const AssetsPage = lazyWithRetry(() =>
-  import('./pages/AssetsPage').then((m) => ({ default: m.AssetsPage }))
-);
-const CalibrationPage = lazyWithRetry(() =>
-  import('./pages/CalibrationPage').then((m) => ({ default: m.CalibrationPage }))
-);
-const CompliancePage = lazyWithRetry(() =>
-  import('./pages/CompliancePage').then((m) => ({ default: m.CompliancePage }))
-);
-const ContractsAndVendorPage = lazyWithRetry(() =>
-  import('./pages/ContractsAndVendorPage').then((m) => ({ default: m.ContractsAndVendorPage }))
-);
-const PreventiveMaintenancePage = lazyWithRetry(() =>
-  import('./pages/PreventiveMaintenancePage').then((m) => ({ default: m.PreventiveMaintenancePage }))
-);
-const WorkOrderDetailPage = lazyWithRetry(() =>
-  import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderDetailPage }))
-);
-const WorkOrderNewPage = lazyWithRetry(() =>
-  import('./pages/WorkOrderDetailPage').then((m) => ({ default: m.WorkOrderNewPage }))
-);
-const WorkOrdersPage = lazyWithRetry(() =>
-  import('./pages/WorkOrdersPage').then((m) => ({ default: m.WorkOrdersPage }))
-);
-
-const RouteLoadingFallback: React.FC = () => (
-  <div className="flex min-h-[320px] items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 p-8 text-[#1A1759] dark:border-[#24284A] dark:bg-[#141836]/80 dark:text-slate-100">
-    <div className="flex flex-col items-center gap-3 text-center">
-      <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#211D70]/25 border-t-[#D9232E] dark:border-white/20 dark:border-t-[#FBBF24]" />
-      <p className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-        Loading module...
-      </p>
-    </div>
-  </div>
-);
 
 const RouterView: React.FC = () => {
   const { user, route, navigate, previewClient, activeBranding } = useAuth();
@@ -115,9 +46,7 @@ const RouterView: React.FC = () => {
         {defaultTarget === '/super-admin' ? (
           <SuperAdminConsolePage section="overview" />
         ) : defaultTarget === '/vendor-portal' ? (
-          <Suspense fallback={<RouteLoadingFallback />}>
-            <ContractsAndVendorPage mode="vendor-portal" />
-          </Suspense>
+          <ContractsAndVendorPage mode="vendor-portal" />
         ) : (
           <DashboardPage section="overview" />
         )}
@@ -247,11 +176,7 @@ const RouterView: React.FC = () => {
     page = isModuleDisabled('API_DOCS') ? renderModuleBlocked('API Explorer') : <ApiDocsPage />;
   }
 
-  return (
-    <AppLayout>
-      <Suspense fallback={<RouteLoadingFallback />}>{page}</Suspense>
-    </AppLayout>
-  );
+  return <AppLayout>{page}</AppLayout>;
 };
 
 const AppAccessDenied: React.FC<{ onReturn: () => void }> = ({ onReturn }) => (

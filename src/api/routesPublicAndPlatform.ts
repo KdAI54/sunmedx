@@ -763,22 +763,23 @@ export function registerPublicAndPlatformRoutes(
     }
 
     query += ` ORDER BY d.created_at DESC LIMIT 200`;
-    const rows = await db.all<Record<string, unknown>>(query, params);
+    const [rows, totals] = await Promise.all([
+      db.all<Record<string, unknown>>(query, params),
+      db.get<{
+        total: number;
+        newCount: number | null;
+        qualifiedOrScheduledCount: number | null;
+        emailsSentCount: number | null;
+      }>(
+        `SELECT
+           COUNT(*) as total,
+           SUM(CASE WHEN status = 'NEW' THEN 1 ELSE 0 END) as newCount,
+           SUM(CASE WHEN status IN ('QUALIFIED', 'DEMO_SCHEDULED') THEN 1 ELSE 0 END) as qualifiedOrScheduledCount,
+           SUM(CASE WHEN email_status = 'SENT' THEN 1 ELSE 0 END) as emailsSentCount
+         FROM demo_requests`
+      ),
+    ]);
     const items = rows.map(mapLeadRow);
-
-    const totals = await db.get<{
-      total: number;
-      newCount: number | null;
-      qualifiedOrScheduledCount: number | null;
-      emailsSentCount: number | null;
-    }>(
-      `SELECT
-         COUNT(*) as total,
-         SUM(CASE WHEN status = 'NEW' THEN 1 ELSE 0 END) as newCount,
-         SUM(CASE WHEN status IN ('QUALIFIED', 'DEMO_SCHEDULED') THEN 1 ELSE 0 END) as qualifiedOrScheduledCount,
-         SUM(CASE WHEN email_status = 'SENT' THEN 1 ELSE 0 END) as emailsSentCount
-       FROM demo_requests`
-    );
 
     return c.json({
       items,
@@ -795,18 +796,21 @@ export function registerPublicAndPlatformRoutes(
   api.get('/demo-requests/:id', requireAuthMiddleware, requireRoleMiddleware('SUPER_ADMIN'), async (c) => {
     const db = c.get('db');
     const id = c.req.param('id') || '';
-    const row = await db.get<Record<string, unknown>>(
-      `SELECT d.*,
-        (SELECT COUNT(*) FROM demo_request_notes n WHERE n.demo_request_id = d.id) as note_count
-       FROM demo_requests d WHERE d.id = ?`,
-      [id]
-    );
+    const [row, timeline] = await Promise.all([
+      db.get<Record<string, unknown>>(
+        `SELECT d.*,
+          (SELECT COUNT(*) FROM demo_request_notes n WHERE n.demo_request_id = d.id) as note_count
+         FROM demo_requests d WHERE d.id = ?`,
+        [id]
+      ),
+      getLeadTimelineAsync(db, id),
+    ]);
     if (!row) {
       return c.json({ error: 'Lead record not found.' }, 404);
     }
     return c.json({
       lead: mapLeadRow(row),
-      timeline: await getLeadTimelineAsync(db, id),
+      timeline,
       emailConfigured: isLeadEmailConfiguredEnv(c.get('env')),
     });
   });

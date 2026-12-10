@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import type { PmChecklistStep, PmStepResponse } from './pmChecklists';
 
 export interface PmCertificatePdfPayload {
@@ -19,7 +18,8 @@ export interface PmCertificatePdfPayload {
   responses: Record<string, PmStepResponse>;
 }
 
-export function buildPmCertificatePdf(payload: PmCertificatePdfPayload, triggerDownload = true): string {
+export async function buildPmCertificatePdf(payload: PmCertificatePdfPayload, triggerDownload = true): Promise<string> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();

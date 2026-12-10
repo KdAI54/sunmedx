@@ -123,6 +123,9 @@ export const PreventiveMaintenancePage: React.FC<{
         setAssets(assetList);
         if (assetList[0] && !newAssetId) setNewAssetId(assetList[0].id);
       })
+      .catch(() => {
+        setSchedules([]);
+      })
       .finally(() => setLoading(false));
   }, [apiFetch, subView, pmId]);
 

@@ -48,6 +48,7 @@ export const WorkOrdersPage: React.FC = () => {
     setLoading(true);
     apiFetch<WorkOrder[]>('/work-orders')
       .then(setWorkOrders)
+      .catch((err) => setGateError(err instanceof Error ? err.message : 'Unable to load work orders.'))
       .finally(() => setLoading(false));
   };
 

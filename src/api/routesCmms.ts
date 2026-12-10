@@ -198,36 +198,34 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       return c.json({ error: 'Asset not found' }, 404);
     }
 
-    const workOrders = await db.all<Record<string, unknown>>(
-      `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality
-       FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
-       WHERE wo.asset_id = ? ORDER BY wo.reported_at DESC`,
-      [id]
-    );
-
-    const calibrations = await db.all<Record<string, unknown>>(
-      `SELECT c.*, a.name as asset_name, a.serial_number as asset_serial, a.status as asset_status, d.name as department_name
-       FROM calibrations c
-       JOIN assets a ON a.id = c.asset_id
-       LEFT JOIN departments d ON d.id = a.department_id
-       WHERE c.asset_id = ? ORDER BY c.performed_at DESC`,
-      [id]
-    );
-
-    const pmSchedules = await db.all<Record<string, unknown>>(
-      `SELECT pm.*, a.name as asset_name, a.serial_number as asset_serial FROM preventive_maintenance_schedules pm JOIN assets a ON a.id = pm.asset_id
-       WHERE pm.asset_id = ? ORDER BY pm.next_due_at ASC`,
-      [id]
-    );
-
-    const pmExecutionsRows = await db.all<Record<string, unknown>>(
-      `SELECT * FROM pm_executions WHERE asset_id = ? ORDER BY performed_at DESC`,
-      [id]
-    );
-
-    const allContracts = await db.all<Record<string, unknown>>(
-      `SELECT c.*, v.name as vendor_name FROM contracts c JOIN vendors v ON v.id = c.vendor_id`
-    );
+    const [workOrders, calibrations, pmSchedules, pmExecutionsRows, allContracts] = await Promise.all([
+      db.all<Record<string, unknown>>(
+        `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality
+         FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
+         WHERE wo.asset_id = ? ORDER BY wo.reported_at DESC`,
+        [id]
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT c.*, a.name as asset_name, a.serial_number as asset_serial, a.status as asset_status, d.name as department_name
+         FROM calibrations c
+         JOIN assets a ON a.id = c.asset_id
+         LEFT JOIN departments d ON d.id = a.department_id
+         WHERE c.asset_id = ? ORDER BY c.performed_at DESC`,
+        [id]
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT pm.*, a.name as asset_name, a.serial_number as asset_serial FROM preventive_maintenance_schedules pm JOIN assets a ON a.id = pm.asset_id
+         WHERE pm.asset_id = ? ORDER BY pm.next_due_at ASC`,
+        [id]
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT * FROM pm_executions WHERE asset_id = ? ORDER BY performed_at DESC`,
+        [id]
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT c.*, v.name as vendor_name FROM contracts c JOIN vendors v ON v.id = c.vendor_id`
+      ),
+    ]);
     const activeContractRow = allContracts.find((ct) => {
       const covered = JSON.parse(String(ct.covered_asset_ids || '[]')) as string[];
       return covered.includes(id);
@@ -445,19 +443,21 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       return c.json({ error: 'Vendors can only access their assigned work orders.' }, 403);
     }
 
-    const capaRow = await db.get<Record<string, unknown>>(`SELECT * FROM capa_records WHERE work_order_id = ?`, [id]);
-    const activities = await db.all(
-      `SELECT id, work_order_id as workOrderId, action, from_status as fromStatus, to_status as toStatus,
-              note, performed_by as performedBy, created_at as createdAt
-       FROM work_order_activity WHERE work_order_id = ? ORDER BY created_at DESC`,
-      [id]
-    );
-    const photos = await db.all(
-      `SELECT id, work_order_id as workOrderId, caption, image_url as imageUrl,
-              uploaded_by as uploadedBy, created_at as createdAt
-       FROM work_order_photos WHERE work_order_id = ? ORDER BY created_at DESC`,
-      [id]
-    );
+    const [capaRow, activities, photos] = await Promise.all([
+      db.get<Record<string, unknown>>(`SELECT * FROM capa_records WHERE work_order_id = ?`, [id]),
+      db.all(
+        `SELECT id, work_order_id as workOrderId, action, from_status as fromStatus, to_status as toStatus,
+                note, performed_by as performedBy, created_at as createdAt
+         FROM work_order_activity WHERE work_order_id = ? ORDER BY created_at DESC`,
+        [id]
+      ),
+      db.all(
+        `SELECT id, work_order_id as workOrderId, caption, image_url as imageUrl,
+                uploaded_by as uploadedBy, created_at as createdAt
+         FROM work_order_photos WHERE work_order_id = ? ORDER BY created_at DESC`,
+        [id]
+      ),
+    ]);
 
     return c.json({
       workOrder: mapWorkOrderRow(row),
@@ -897,14 +897,20 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
   api.get('/pm-schedules/:id', requireAuthMiddleware, async (c) => {
     const db = c.get('db');
     const id = c.req.param('id');
-    const row = await db.get<Record<string, unknown>>(
-      `SELECT pm.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality, a.run_hours, a.use_cycles, d.name as department_name
-       FROM preventive_maintenance_schedules pm
-       JOIN assets a ON a.id = pm.asset_id
-       LEFT JOIN departments d ON d.id = a.department_id
-       WHERE pm.id = ?`,
-      [id]
-    );
+    const [row, execRows] = await Promise.all([
+      db.get<Record<string, unknown>>(
+        `SELECT pm.*, a.name as asset_name, a.serial_number as asset_serial, a.criticality as asset_criticality, a.run_hours, a.use_cycles, d.name as department_name
+         FROM preventive_maintenance_schedules pm
+         JOIN assets a ON a.id = pm.asset_id
+         LEFT JOIN departments d ON d.id = a.department_id
+         WHERE pm.id = ?`,
+        [id]
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT * FROM pm_executions WHERE pm_schedule_id = ? ORDER BY performed_at DESC`,
+        [id]
+      ),
+    ]);
     if (!row) return c.json({ error: 'PM schedule not found' }, 404);
 
     const mapped = mapPmRow(row);
@@ -912,11 +918,6 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       currentRunHours: Number(row.run_hours || 0),
       currentCycles: Number(row.use_cycles || 0),
     });
-
-    const execRows = await db.all<Record<string, unknown>>(
-      `SELECT * FROM pm_executions WHERE pm_schedule_id = ? ORDER BY performed_at DESC`,
-      [id]
-    );
 
     return c.json({
       ...mapped,
@@ -1637,70 +1638,70 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
   api.get('/compliance/binder', requireAuthMiddleware, async (c) => {
     const db = c.get('db');
     const requestedStandard = (c.req.query('standard') || 'NABH').toUpperCase();
-    const allRecords = (
-      await db.all<Record<string, unknown>>(`SELECT * FROM compliance_records ORDER BY standard, clause_id`)
-    ).map(mapComplianceRow);
-    const summary = calculateComplianceReadiness(allRecords);
-    const records =
-      requestedStandard && requestedStandard !== 'ALL'
-        ? allRecords.filter((r) => r.standard === requestedStandard)
-        : allRecords;
-
-    const closedWorkOrders = (
-      await db.all<Record<string, unknown>>(
+    const [
+      complianceRawRows,
+      closedWoRows,
+      correctiveWoRows,
+      pmRawRows,
+      calRawRows,
+      capaRecords,
+      userRows,
+      allWos,
+    ] = await Promise.all([
+      db.all<Record<string, unknown>>(`SELECT * FROM compliance_records ORDER BY standard, clause_id`),
+      db.all<Record<string, unknown>>(
         `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, d.name as department_name
          FROM work_orders wo JOIN assets a ON a.id = wo.asset_id LEFT JOIN departments d ON d.id = a.department_id
          WHERE wo.status = 'CLOSED'
          ORDER BY wo.closed_at DESC`
-      )
-    ).map(mapWorkOrderRow);
-
-    const correctiveWorkOrders = (
-      await db.all<Record<string, unknown>>(
+      ),
+      db.all<Record<string, unknown>>(
         `SELECT wo.*, a.name as asset_name, a.serial_number as asset_serial, d.name as department_name
          FROM work_orders wo JOIN assets a ON a.id = wo.asset_id LEFT JOIN departments d ON d.id = a.department_id
          WHERE wo.type = 'CORRECTIVE'
          ORDER BY wo.reported_at DESC`
-      )
-    ).map(mapWorkOrderRow);
-
-    const pmEvidence = (
-      await db.all<Record<string, unknown>>(
+      ),
+      db.all<Record<string, unknown>>(
         `SELECT pm.*, a.name as asset_name, a.serial_number as asset_serial, d.name as department_name
          FROM preventive_maintenance_schedules pm
          JOIN assets a ON a.id = pm.asset_id
          LEFT JOIN departments d ON d.id = a.department_id
          ORDER BY pm.next_due_at ASC`
-      )
-    ).map(mapPmRow);
-
-    const calibrations = (
-      await db.all<Record<string, unknown>>(
+      ),
+      db.all<Record<string, unknown>>(
         `SELECT c.*, a.name as asset_name, a.serial_number as asset_serial, a.status as asset_status, d.name as department_name
          FROM calibrations c JOIN assets a ON a.id = c.asset_id LEFT JOIN departments d ON d.id = a.department_id
          ORDER BY c.performed_at DESC`
-      )
-    ).map(mapCalibrationRow);
+      ),
+      db.all<Record<string, unknown>>(
+        `SELECT cr.*, wo.asset_id, wo.status as wo_status, a.name as asset_name, a.serial_number as asset_serial
+         FROM capa_records cr
+         JOIN work_orders wo ON wo.id = cr.work_order_id
+         JOIN assets a ON a.id = wo.asset_id
+         ORDER BY cr.updated_at DESC`
+      ),
+      db.all<{
+        id: string;
+        name: string;
+        email: string;
+        role: UserRole;
+        departmentId: string | null;
+      }>(`SELECT id, name, email, role, department_id as departmentId FROM users WHERE active = 1 ORDER BY name`),
+      db.all<{ assigned_to: string; status: string; labor_hours: number }>(
+        `SELECT assigned_to, status, labor_hours FROM work_orders`
+      ),
+    ]);
 
-    const capaRecords = await db.all<Record<string, unknown>>(
-      `SELECT cr.*, wo.asset_id, wo.status as wo_status, a.name as asset_name, a.serial_number as asset_serial
-       FROM capa_records cr
-       JOIN work_orders wo ON wo.id = cr.work_order_id
-       JOIN assets a ON a.id = wo.asset_id
-       ORDER BY cr.updated_at DESC`
-    );
-
-    const userRows = await db.all<{
-      id: string;
-      name: string;
-      email: string;
-      role: UserRole;
-      departmentId: string | null;
-    }>(`SELECT id, name, email, role, department_id as departmentId FROM users WHERE active = 1 ORDER BY name`);
-
-    const allWos = await db.all<{ assigned_to: string; status: string; labor_hours: number }>(
-      `SELECT assigned_to, status, labor_hours FROM work_orders`
-    );
+    const allRecords = complianceRawRows.map(mapComplianceRow);
+    const summary = calculateComplianceReadiness(allRecords);
+    const records =
+      requestedStandard && requestedStandard !== 'ALL'
+        ? allRecords.filter((r) => r.standard === requestedStandard)
+        : allRecords;
+    const closedWorkOrders = closedWoRows.map(mapWorkOrderRow);
+    const correctiveWorkOrders = correctiveWoRows.map(mapWorkOrderRow);
+    const pmEvidence = pmRawRows.map(mapPmRow);
+    const calibrations = calRawRows.map(mapCalibrationRow);
 
     const qualificationMap: Record<UserRole, string> = {
       SUPER_ADMIN: 'Certified Clinical Engineering Systems Lead (CCESL)',
@@ -1761,27 +1762,29 @@ export function registerCmmsRoutes(api: Hono<{ Variables: ApiContextVars }>) {
       return c.json({ assets: [], workOrders: [], vendors: [] });
     }
     const like = `%${q}%`;
-    const assets = await db.all(
-      `SELECT a.id, a.name, a.make, a.model, a.serial_number as serialNumber, a.status, a.criticality, d.name as departmentName
-       FROM assets a LEFT JOIN departments d ON d.id = a.department_id
-       WHERE lower(a.name) LIKE ? OR lower(a.serial_number) LIKE ? OR lower(a.make) LIKE ? OR lower(a.model) LIKE ? OR lower(a.id) LIKE ?
-       LIMIT 6`,
-      [like, like, like, like, like]
-    );
-    const workOrders = await db.all(
-      `SELECT wo.id, wo.status, wo.priority, wo.type, wo.fault_description as faultDescription, a.name as assetName
-       FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
-       WHERE lower(wo.id) LIKE ? OR lower(wo.fault_description) LIKE ? OR lower(a.name) LIKE ?
-       LIMIT 6`,
-      [like, like, like]
-    );
-    const vendors = await db.all(
-      `SELECT id, name, contact_name as contactName, performance_score as performanceScore
-       FROM vendors
-       WHERE lower(name) LIKE ? OR lower(contact_name) LIKE ?
-       LIMIT 4`,
-      [like, like]
-    );
+    const [assets, workOrders, vendors] = await Promise.all([
+      db.all(
+        `SELECT a.id, a.name, a.make, a.model, a.serial_number as serialNumber, a.status, a.criticality, d.name as departmentName
+         FROM assets a LEFT JOIN departments d ON d.id = a.department_id
+         WHERE lower(a.name) LIKE ? OR lower(a.serial_number) LIKE ? OR lower(a.make) LIKE ? OR lower(a.model) LIKE ? OR lower(a.id) LIKE ?
+         LIMIT 6`,
+        [like, like, like, like, like]
+      ),
+      db.all(
+        `SELECT wo.id, wo.status, wo.priority, wo.type, wo.fault_description as faultDescription, a.name as assetName
+         FROM work_orders wo JOIN assets a ON a.id = wo.asset_id
+         WHERE lower(wo.id) LIKE ? OR lower(wo.fault_description) LIKE ? OR lower(a.name) LIKE ?
+         LIMIT 6`,
+        [like, like, like]
+      ),
+      db.all(
+        `SELECT id, name, contact_name as contactName, performance_score as performanceScore
+         FROM vendors
+         WHERE lower(name) LIKE ? OR lower(contact_name) LIKE ?
+         LIMIT 4`,
+        [like, like]
+      ),
+    ]);
     return c.json({ assets, workOrders, vendors });
   });
 

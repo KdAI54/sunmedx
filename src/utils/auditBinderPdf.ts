@@ -1,4 +1,3 @@
-import { jsPDF } from 'jspdf';
 import type {
   Calibration,
   CapaRecord,
@@ -45,7 +44,8 @@ const TONE_RGB: Record<'red' | 'amber' | 'green', [number, number, number]> = {
   green: [29, 158, 117],
 };
 
-export function buildAuditBinderPdf(data: AuditBinderPayload, targetStandard: string): string {
+export async function buildAuditBinderPdf(data: AuditBinderPayload, targetStandard: string): Promise<string> {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();

@@ -53,10 +53,12 @@ export const ContractsAndVendorPage: React.FC<{
           setContracts(cList);
           setVendors(vList);
         })
+        .catch(() => {})
         .finally(() => setLoading(false));
     } else if (mode === 'contract-detail' && id) {
       apiFetch<{ contract: ContractItem; coveredAssets: Asset[] }>(`/contracts/${id}`)
         .then(setContractDetail)
+        .catch(() => {})
         .finally(() => setLoading(false));
     } else {
       apiFetch<{ vendor: Vendor | null; workOrders: WorkOrder[]; assets: Asset[] }>(
@@ -66,6 +68,7 @@ export const ContractsAndVendorPage: React.FC<{
           setVendorPayload(res);
           if (!selectedWoId && res.workOrders[0]) setSelectedWoId(res.workOrders[0].id);
         })
+        .catch(() => {})
         .finally(() => setLoading(false));
     }
   };

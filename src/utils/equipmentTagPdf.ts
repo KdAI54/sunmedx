@@ -1,8 +1,8 @@
-import { jsPDF } from 'jspdf';
 import type { Asset } from '../types/cmms';
 
-export function buildEquipmentTagPdf(asset: Asset, qrDataUrl: string, triggerDownload = true): string {
+export async function buildEquipmentTagPdf(asset: Asset, qrDataUrl: string, triggerDownload = true): Promise<string> {
   // Compact 100mm x 140mm clinical equipment label PDF (printable on thermal label or A4)
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: [320, 440] });
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 20;

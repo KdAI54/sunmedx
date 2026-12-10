@@ -318,7 +318,7 @@ export const PmExecutionPage: React.FC<{ pmId: string }> = ({ pmId }) => {
         steps,
         responses,
       };
-      const downloadedFileName = buildPmCertificatePdf(pdfPayload, true);
+      const downloadedFileName = await buildPmCertificatePdf(pdfPayload, true);
       setCompletionResult({
         response: res,
         pdfPayload,
@@ -442,7 +442,7 @@ export const PmExecutionPage: React.FC<{ pmId: string }> = ({ pmId }) => {
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => buildPmCertificatePdf(pdfPayload, true)}
+                  onClick={() => void buildPmCertificatePdf(pdfPayload, true)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D9E75] px-4 py-2 text-xs font-semibold text-white hover:bg-[#178562]"
                 >
                   <Download className="h-3.5 w-3.5" />

@@ -30,6 +30,7 @@ interface AuthContextValue {
       body?: unknown;
       queueWhenOffline?: boolean;
       signal?: AbortSignal;
+      bypassCache?: boolean;
     }
   ) => Promise<T>;
 }
@@ -92,6 +93,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const tokenRef = useRef<string | null>(token);
   tokenRef.current = token;
+  const getCacheRef = useRef<Map<string, { expiresAt: number; data: unknown }>>(new Map());
+  const inFlightGetRef = useRef<Map<string, Promise<unknown>>>(new Map());
+
+  const clearApiCache = useCallback(() => {
+    getCacheRef.current.clear();
+    inFlightGetRef.current.clear();
+  }, []);
 
   useEffect(() => {
     const onPopState = () => {
@@ -154,6 +162,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setSession = useCallback(
     (newToken: string, newUser: AuthUser, nextBranding: AuthUserTenantBranding | null = null) => {
+      clearApiCache();
       tokenRef.current = newToken;
       setToken(newToken);
       setUser(newUser);
@@ -161,20 +170,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPreviewClient(null);
       writeStoredSession({ token: newToken, user: newUser, tenantBranding: nextBranding });
     },
-    []
+    [clearApiCache]
   );
 
-  const startTenantPreview = useCallback((client: SaasClient) => {
-    setPreviewClient(client);
-  }, []);
+  const startTenantPreview = useCallback(
+    (client: SaasClient) => {
+      clearApiCache();
+      setPreviewClient(client);
+    },
+    [clearApiCache]
+  );
 
   const exitTenantPreview = useCallback(() => {
+    clearApiCache();
     setPreviewClient(null);
-  }, []);
+  }, [clearApiCache]);
 
   const logout = useCallback(
     (redirectTo?: string) => {
       const target = typeof redirectTo === 'string' && redirectTo.startsWith('/') ? redirectTo : '/login';
+      clearApiCache();
       tokenRef.current = null;
       setToken(null);
       setUser(null);
@@ -183,7 +198,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       writeStoredSession(null);
       navigate(target);
     },
-    [navigate]
+    [clearApiCache, navigate]
   );
 
   const invokeStaticAdapter = useCallback(
@@ -218,12 +233,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         body?: unknown;
         queueWhenOffline?: boolean;
         signal?: AbortSignal;
+        bypassCache?: boolean;
       } = {}
     ): Promise<T> => {
       const method = options.method ?? 'GET';
       const apiBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(/\/$/, '');
       const relUrl = path.startsWith('/api/') ? path : `/api/v1${path.startsWith('/') ? path : `/${path}`}`;
       const url = `${apiBase}${relUrl}`;
+
+      if (method !== 'GET') {
+        clearApiCache();
+      }
 
       if (!apiBase && staticFallbackActive) {
         return invokeStaticAdapter<T>(relUrl, method, options.body);
@@ -240,71 +260,112 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { offlineQueued: true } as T;
       }
 
-      const headers: Record<string, string> = {};
-      if (options.body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-      }
-      if (tokenRef.current) {
-        headers['Authorization'] = `Bearer ${tokenRef.current}`;
-      }
+      const isCacheableGet =
+        method === 'GET' &&
+        !options.signal &&
+        !relUrl.startsWith('/api/v1/auth/') &&
+        relUrl !== '/api/v1/health' &&
+        relUrl !== '/api/v1/db-status';
+      const cacheKey = `${tokenRef.current || 'anon'}::${url}`;
 
-      const res = await fetch(url, {
-        method,
-        headers,
-        signal: options.signal,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      });
-
-      const contentType = res.headers.get('content-type') || '';
-      const text = await res.text();
-      const trimmed = text.trim();
-      const isHtmlFallback =
-        contentType.includes('text/html') || trimmed.startsWith('<!') || trimmed.startsWith('<html');
-      const isStaticHostRejection =
-        !apiBase && (isHtmlFallback || res.status === 405 || (res.status === 404 && !contentType.includes('application/json')));
-
-      if (isStaticHostRejection) {
-        staticFallbackActive = true;
-        return invokeStaticAdapter<T>(relUrl, method, options.body);
-      }
-
-      if (isHtmlFallback) {
-        const htmlErr = new Error(
-          'API server unreachable at this host (received HTML fallback instead of JSON). Deploy the Node server or set VITE_API_BASE_URL.'
-        ) as Error & { status?: number };
-        htmlErr.status = res.status || 502;
-        throw htmlErr;
-      }
-
-      let data: unknown = {};
-      try {
-        data = text ? JSON.parse(text) : {};
-      } catch {
-        data = { message: text };
-      }
-
-      if (!res.ok) {
-        if (res.status === 401 && tokenRef.current) {
-          tokenRef.current = null;
-          setToken(null);
-          setUser(null);
-          setTenantBranding(null);
-          setPreviewClient(null);
-          writeStoredSession(null);
+      if (isCacheableGet && !options.bypassCache) {
+        const cached = getCacheRef.current.get(cacheKey);
+        if (cached && cached.expiresAt > Date.now()) {
+          return cached.data as T;
         }
-        const errObj = data as { error?: string; code?: string };
-        const error = new Error(errObj.error || `Request failed (${res.status})`) as Error & {
-          status?: number;
-          code?: string;
-        };
-        error.status = res.status;
-        error.code = errObj.code;
-        throw error;
+        const pending = inFlightGetRef.current.get(cacheKey);
+        if (pending) {
+          return pending as Promise<T>;
+        }
       }
 
-      return data as T;
+      const runNetworkRequest = async (): Promise<T> => {
+        const headers: Record<string, string> = {};
+        if (options.body !== undefined) {
+          headers['Content-Type'] = 'application/json';
+        }
+        if (tokenRef.current) {
+          headers['Authorization'] = `Bearer ${tokenRef.current}`;
+        }
+
+        const res = await fetch(url, {
+          method,
+          headers,
+          signal: options.signal,
+          body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        });
+
+        const contentType = res.headers.get('content-type') || '';
+        const text = await res.text();
+        const trimmed = text.trim();
+        const isHtmlFallback =
+          contentType.includes('text/html') || trimmed.startsWith('<!') || trimmed.startsWith('<html');
+        const isStaticHostRejection =
+          !apiBase &&
+          (isHtmlFallback || res.status === 405 || (res.status === 404 && !contentType.includes('application/json')));
+
+        if (isStaticHostRejection) {
+          staticFallbackActive = true;
+          return invokeStaticAdapter<T>(relUrl, method, options.body);
+        }
+
+        if (isHtmlFallback) {
+          const htmlErr = new Error(
+            'API server unreachable at this host (received HTML fallback instead of JSON). Deploy the Node server or set VITE_API_BASE_URL.'
+          ) as Error & { status?: number };
+          htmlErr.status = res.status || 502;
+          throw htmlErr;
+        }
+
+        let data: unknown = {};
+        try {
+          data = text ? JSON.parse(text) : {};
+        } catch {
+          data = { message: text };
+        }
+
+        if (!res.ok) {
+          if (res.status === 401 && tokenRef.current) {
+            clearApiCache();
+            tokenRef.current = null;
+            setToken(null);
+            setUser(null);
+            setTenantBranding(null);
+            setPreviewClient(null);
+            writeStoredSession(null);
+          }
+          const errObj = data as { error?: string; code?: string };
+          const error = new Error(errObj.error || `Request failed (${res.status})`) as Error & {
+            status?: number;
+            code?: string;
+          };
+          error.status = res.status;
+          error.code = errObj.code;
+          throw error;
+        }
+
+        if (isCacheableGet) {
+          const ttlMs = relUrl === '/api/v1/openapi.json' || relUrl === '/api/v1/departments' ? 300_000 : 30_000;
+          getCacheRef.current.set(cacheKey, {
+            expiresAt: Date.now() + ttlMs,
+            data,
+          });
+        }
+
+        return data as T;
+      };
+
+      if (isCacheableGet) {
+        const promise = runNetworkRequest().finally(() => {
+          inFlightGetRef.current.delete(cacheKey);
+        });
+        inFlightGetRef.current.set(cacheKey, promise);
+        return promise;
+      }
+
+      return runNetworkRequest();
     },
-    [invokeStaticAdapter]
+    [clearApiCache, invokeStaticAdapter]
   );
 
   useEffect(() => {

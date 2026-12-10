@@ -430,7 +430,7 @@ export const AssetDetailPage: React.FC<{ assetId: string; qrMode?: boolean }> = 
         qrDataUrl || (await QRCode.toDataURL(qrTarget, { width: 280, margin: 2 }));
       if (!qrDataUrl && ensuredQr) setQrDataUrl(ensuredQr);
 
-      const fileName = buildEquipmentTagPdf(asset, ensuredQr, true);
+      const fileName = await buildEquipmentTagPdf(asset, ensuredQr, true);
       const isEmbedded = window.self !== window.top;
       if (!downloadOnly && !isEmbedded) {
         setTagStatusMsg(`Equipment tag PDF downloaded (${fileName}) and sent to printer.`);

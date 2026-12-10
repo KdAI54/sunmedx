@@ -189,13 +189,15 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
   const [repFormat, setRepFormat] = useState<ScheduledReport['format']>('PDF');
   const [repError, setRepError] = useState<string | null>(null);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async (bypassCache = false) => {
+    if (!kpis || bypassCache) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [kpiData, reportData] = await Promise.all([
-        apiFetch<DashboardKpis>('/dashboard/kpis'),
-        section === 'reports' ? apiFetch<ScheduledReport[]>('/reports') : Promise.resolve([]),
+        apiFetch<DashboardKpis>('/dashboard/kpis', { bypassCache }),
+        section === 'reports' ? apiFetch<ScheduledReport[]>('/reports', { bypassCache }) : Promise.resolve([]),
       ]);
       setKpis(kpiData);
       if (section === 'reports') setReports(reportData);
@@ -207,7 +209,7 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
   };
 
   useEffect(() => {
-    loadData();
+    void loadData(false);
   }, [section]);
 
   const handleRunEscalationChecks = async () => {

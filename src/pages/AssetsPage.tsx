@@ -41,6 +41,9 @@ export const AssetsPage: React.FC = () => {
         setAssets(assetList);
         setDepartments(deptList);
       })
+      .catch(() => {
+        setAssets([]);
+      })
       .finally(() => setLoading(false));
   }, [apiFetch]);
 

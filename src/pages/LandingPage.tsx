@@ -12,6 +12,10 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
+import calibrationLabJpg from '../assets/images/calibration_metrology_lab_opt.jpg';
+import calibrationLabWebp from '../assets/images/calibration_metrology_lab.webp';
+import heroClinicalJpg from '../assets/images/hero_clinical_bme_opt.jpg';
+import heroClinicalWebp from '../assets/images/hero_clinical_bme.webp';
 import { LegalModal, type LegalDocType } from '../components/LegalModal';
 import { SunMedXLogo } from '../components/SunMedXLogo';
 import { useAuth } from '../context/AuthContext';
@@ -357,15 +361,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
           <div className="lg:col-span-6">
             <div className="relative h-full min-h-[300px] overflow-hidden rounded-xl border border-indigo-400/25 bg-[#15124A] shadow-2xl">
               {!heroImgFailed ? (
-                <img
-                  src="/src/assets/images/hero_clinical_bme_1796696992581.jpg"
-                  alt="Biomedical engineer inspecting ICU ventilation and patient monitoring instrumentation"
-                  decoding="async"
-                  fetchPriority="high"
-                  referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="h-full w-full object-cover"
-                />
+                <picture className="block h-full w-full">
+                  <source srcSet={heroClinicalWebp} type="image/webp" />
+                  <img
+                    src={heroClinicalJpg}
+                    alt="Biomedical engineer inspecting ICU ventilation and patient monitoring instrumentation"
+                    width={1200}
+                    height={670}
+                    loading="eager"
+                    decoding="sync"
+                    fetchPriority="high"
+                    onError={() => setHeroImgFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                </picture>
               ) : (
                 <div className="flex h-full min-h-[320px] flex-col items-center justify-center bg-[#15124A] p-8 text-center">
                   <Activity className="h-12 w-12 text-[#FBBF24]" />
@@ -464,15 +473,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ initialLegalDoc = null
           <div className="overflow-hidden rounded-xl border border-[#E1E3EA] bg-white shadow-xs dark:border-[#24284A] dark:bg-[#141836] lg:col-span-5">
             <div className="aspect-[4/3] w-full overflow-hidden bg-[#1A1759]">
               {!labImgFailed ? (
-                <img
-                  src="/src/assets/images/calibration_metrology_lab_1796696993226.jpg"
-                  alt="Biomedical metrology workbench conducting infusion pump and defibrillator calibration"
-                  loading="lazy"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={() => setLabImgFailed(true)}
-                  className="h-full w-full object-cover"
-                />
+                <picture className="block h-full w-full">
+                  <source srcSet={calibrationLabWebp} type="image/webp" />
+                  <img
+                    src={calibrationLabJpg}
+                    alt="Biomedical metrology workbench conducting infusion pump and defibrillator calibration"
+                    width={960}
+                    height={717}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setLabImgFailed(true)}
+                    className="h-full w-full object-cover"
+                  />
+                </picture>
               ) : (
                 <div className="flex h-full flex-col items-center justify-center p-6 text-center text-white">
                   <ShieldCheck className="h-10 w-10 text-[#FBBF24]" />

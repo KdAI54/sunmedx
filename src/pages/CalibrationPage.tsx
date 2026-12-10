@@ -97,6 +97,9 @@ export const CalibrationPage: React.FC<{
         setAssets(assetList);
         if (assetList[0] && !assetId) setAssetId(assetList[0].id);
       })
+      .catch((err) => {
+        setBanner({ type: 'error', text: err instanceof Error ? err.message : 'Unable to load calibrations.' });
+      })
       .finally(() => setLoading(false));
   };
 
