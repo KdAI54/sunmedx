@@ -23,6 +23,7 @@ import {
   Menu,
   Moon,
   Palette,
+  PhoneCall,
   Plus,
   Search,
   Shield,
@@ -33,7 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import type { CmmsModuleKey, NotificationItem, UserRole } from '../types/cmms';
+import type { CallLogListResponse, CmmsModuleKey, NotificationItem, UserRole } from '../types/cmms';
 import { MobileDelayedInstallPrompt, OfflineIndicator, PWAInstallButton } from './PWAInstallBanner';
 import { SunMedXLogo } from './SunMedXLogo';
 
@@ -71,6 +72,14 @@ interface SearchResults {
     name: string;
     contactName: string;
     performanceScore: number;
+  }>;
+  callLogs?: Array<{
+    id: string;
+    callerName: string;
+    callerDepartment: string;
+    priority: string;
+    status: string;
+    assetName: string;
   }>;
 }
 
@@ -122,6 +131,12 @@ const HOSPITAL_NAV_GROUPS: NavGroup[] = [
         icon: Cpu,
         roles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'CALIBRATION_LAB', 'SUPER_ADMIN'],
         moduleKey: 'ASSETS',
+      },
+      {
+        path: '/call-log',
+        label: 'Call Log',
+        icon: PhoneCall,
+        roles: ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'],
       },
       {
         path: '/work-orders',
@@ -307,6 +322,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unackCallsCount, setUnackCallsCount] = useState(0);
 
   // Global Command Search Palette
   const [searchOpen, setSearchOpen] = useState(false);
@@ -315,6 +331,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     assets: [],
     workOrders: [],
     vendors: [],
+    callLogs: [],
   });
   const [searching, setSearching] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -329,17 +346,41 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     }
   };
 
+  const loadCallLogBadge = async () => {
+    if (!user || ['VENDOR', 'CALIBRATION_LAB'].includes(user.role)) {
+      setUnackCallsCount(0);
+      return;
+    }
+    try {
+      const res = await apiFetch<CallLogListResponse>('/call-logs');
+      setUnackCallsCount(res.summary?.unacknowledgedCount ?? 0);
+    } catch {
+      // ignore background poll failures
+    }
+  };
+
   useEffect(() => {
     if (!user?.id) {
       setNotifications([]);
+      setUnackCallsCount(0);
       return;
     }
     void loadNotifications();
+    void loadCallLogBadge();
+    const onCallLogsUpdated = () => {
+      void loadCallLogBadge();
+      void loadNotifications();
+    };
+    window.addEventListener('sunmedx:call-logs-updated', onCallLogsUpdated);
     const timer = window.setInterval(() => {
       void loadNotifications();
+      void loadCallLogBadge();
     }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [user?.id]);
+    return () => {
+      window.removeEventListener('sunmedx:call-logs-updated', onCallLogsUpdated);
+      window.clearInterval(timer);
+    };
+  }, [user?.id, previewClient?.id]);
 
   // Keyboard shortcut Cmd/Ctrl + K for console search
   useEffect(() => {
@@ -366,7 +407,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     if (!searchOpen) return;
     const trimmed = searchQuery.trim();
     if (!trimmed) {
-      setSearchResults({ assets: [], workOrders: [], vendors: [] });
+      setSearchResults({ assets: [], workOrders: [], vendors: [], callLogs: [] });
       return;
     }
     const timer = setTimeout(async () => {
@@ -543,7 +584,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                           }}
                           title={collapsed ? item.label : undefined}
                           style={active ? { backgroundColor: activeAccentBg } : undefined}
-                          className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors whitespace-nowrap ${
+                          className={`relative flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors whitespace-nowrap ${
                             active
                               ? 'text-white shadow-sm'
                               : 'text-indigo-100/85 hover:bg-white/10 hover:text-white'
@@ -551,6 +592,22 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                         >
                           <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-indigo-200'}`} />
                           {!collapsed && <span className="truncate">{item.label}</span>}
+                          {item.path === '/call-log' && unackCallsCount > 0 && !collapsed && (
+                            <span
+                              data-testid="sidebar-call-log-badge"
+                              className={`ml-auto inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                                active ? 'bg-white text-[#D9232E]' : 'bg-[#D9232E] text-white'
+                              }`}
+                            >
+                              {unackCallsCount}
+                            </span>
+                          )}
+                          {item.path === '/call-log' && unackCallsCount > 0 && collapsed && (
+                            <span
+                              aria-label={`${unackCallsCount} unacknowledged calls`}
+                              className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[#D9232E]"
+                            />
+                          )}
                         </button>
                       </li>
                     );
@@ -722,6 +779,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                             markRead(n.id);
                             setNotifOpen(false);
                             if (n.entityType === 'work_order') navigate(`/work-orders/${n.entityId}`);
+                            else if (n.entityType === 'call_log') navigate(`/call-log/${n.entityId}`);
                             else if (n.entityType === 'pm') navigate(`/pm/${n.entityId}`);
                             else if (n.entityType === 'calibration') navigate(`/calibration/${n.entityId}`);
                             else if (n.entityType === 'contract') navigate(`/contracts/${n.entityId}`);
@@ -823,6 +881,9 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                   <p className="text-[11px] font-semibold text-slate-400">Quick Console Shortcuts</p>
                   {[
                     { label: 'Equipment Register (All Assets)', path: '/assets' },
+                    ...(!user || !['VENDOR', 'CALIBRATION_LAB'].includes(user.role)
+                      ? [{ label: 'Call Log & Complaint Register', path: '/call-log' }]
+                      : []),
                     { label: 'Work Order Kanban Board', path: '/work-orders' },
                     { label: 'Preventive Maintenance Schedules', path: '/pm' },
                     { label: 'Calibration & Metrology Lab', path: '/calibration' },
@@ -850,12 +911,43 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 <>
                   {searchResults.assets.length === 0 &&
                   searchResults.workOrders.length === 0 &&
-                  searchResults.vendors.length === 0 ? (
+                  searchResults.vendors.length === 0 &&
+                  (searchResults.callLogs?.length ?? 0) === 0 ? (
                     <p className="py-8 text-center text-xs text-slate-500">
-                      No matching assets, work orders, or vendors found for "{searchQuery}".
+                      No matching assets, calls, work orders, or vendors found for "{searchQuery}".
                     </p>
                   ) : (
                     <>
+                      {(searchResults.callLogs?.length ?? 0) > 0 && (
+                        <div>
+                          <p className="px-2 pb-1 text-[11px] font-semibold text-slate-400">Call Log &amp; Complaints</p>
+                          <div className="space-y-1">
+                            {searchResults.callLogs?.map((cl) => (
+                              <button
+                                key={cl.id}
+                                type="button"
+                                onClick={() => {
+                                  navigate(`/call-log/${cl.id}`);
+                                  setSearchOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">
+                                    {cl.id} · {cl.assetName}
+                                  </p>
+                                  <p className="truncate text-[11px] text-slate-500">
+                                    {cl.callerName} ({cl.callerDepartment})
+                                  </p>
+                                </div>
+                                <span className="ml-3 shrink-0 font-mono text-[11px] text-[#D9232E] dark:text-amber-400">
+                                  {cl.priority} · {cl.status}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                       {searchResults.assets.length > 0 && (
                         <div>
                           <p className="px-2 pb-1 text-[11px] font-semibold text-slate-400">Clinical Assets</p>

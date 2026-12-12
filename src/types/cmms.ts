@@ -390,6 +390,7 @@ export type SaasClientStatus = 'TRIAL' | 'ACTIVE' | 'SUSPENDED';
 export type CmmsModuleKey =
   | 'ASSETS'
   | 'WORK_ORDERS'
+  | 'CALL_LOG'
   | 'PM'
   | 'CALIBRATION'
   | 'CONTRACTS'
@@ -484,4 +485,89 @@ export interface PlatformOverviewResponse {
   gatewayConfig: PaymentGatewayConfig;
 }
 
+export type CallChannel = 'Phone' | 'WhatsApp' | 'Walk-in' | 'QR Scan' | 'Email';
 
+export type ComplaintCategory =
+  | 'Breakdown'
+  | 'Alarm/Error'
+  | 'Performance Issue'
+  | 'Safety Concern'
+  | 'Consumable/Accessory'
+  | 'Request for Service'
+  | 'Other';
+
+export type CallPriority = 'Critical' | 'High' | 'Medium' | 'Low';
+
+export type CallLogStatus =
+  | 'New'
+  | 'Acknowledged'
+  | 'Converted to WO'
+  | 'Resolved at Call'
+  | 'Closed';
+
+export interface CallLog {
+  id: string;
+  receivedAt: string;
+  loggedBy: string;
+  callerName: string;
+  callerDepartment: string;
+  callerPhone: string | null;
+  channel: CallChannel;
+  assetId: string | null;
+  assetFreeText: string | null;
+  assetName?: string | null;
+  assetSerial?: string | null;
+  assetCriticality?: AssetCriticality | null;
+  assetRiskScore?: number | null;
+  assetStatus?: AssetStatus | null;
+  assetLocation?: string | null;
+  complaintCategory: ComplaintCategory;
+  complaintDescription: string;
+  priority: CallPriority;
+  status: CallLogStatus;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  responseTimeMinutes?: number | null;
+  linkedWorkOrderId: string | null;
+  linkedWorkOrderStatus?: WorkOrderStatus | null;
+  resolutionNote: string | null;
+  closedAt: string | null;
+  escalationLevel: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CallLogActivity {
+  id: string;
+  callLogId: string;
+  action: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  note: string;
+  performedBy: string;
+  createdAt: string;
+}
+
+export interface CallLogsSummary {
+  totalCalls: number;
+  openCalls: number;
+  unacknowledgedCount: number;
+  avgResponseMinutes: number | null;
+  callsToday: number;
+  convertedToWoPct: number;
+}
+
+export interface CallLogListResponse {
+  items: CallLog[];
+  summary: CallLogsSummary;
+}
+
+export interface CallLogDetailPayload {
+  callLog: CallLog;
+  asset: Asset | null;
+  assetBlockReason: string | null;
+  openWorkOrdersOnAsset: WorkOrder[];
+  timeline: CallLogActivity[];
+  repeatComplaints: CallLog[];
+  repeatCount90d: number;
+}

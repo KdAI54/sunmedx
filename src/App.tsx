@@ -6,6 +6,8 @@ import { AssetDetailPage } from './pages/AssetDetailPage';
 import { AssetNewPage } from './pages/AssetNewPage';
 import { AssetsPage } from './pages/AssetsPage';
 import { CalibrationPage } from './pages/CalibrationPage';
+import { CallLogDetailPage } from './pages/CallLogDetailPage';
+import { CallLogPage } from './pages/CallLogPage';
 import { CompliancePage } from './pages/CompliancePage';
 import { ContractsAndVendorPage } from './pages/ContractsAndVendorPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -120,6 +122,33 @@ const RouterView: React.FC = () => {
     } else if (cleanRoute.match(/^\/assets\/([^/]+)$/)) {
       const id = cleanRoute.match(/^\/assets\/([^/]+)$/)![1];
       page = <AssetDetailPage assetId={id} />;
+    }
+  } else if (cleanRoute === '/call-log' || cleanRoute.startsWith('/call-log/')) {
+    if (user.role === 'VENDOR' || user.role === 'CALIBRATION_LAB') {
+      page = (
+        <div className="mx-auto max-w-lg rounded-xl border border-rose-200 bg-white p-8 text-center dark:border-rose-900 dark:bg-[#141836]">
+          <h1 className="font-display text-lg font-bold text-[#D9232E]">
+            Clinical Call Log Restricted
+          </h1>
+          <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
+            The internal Call Log &amp; Complaint Register is restricted to Biomedical Engineering and Hospital Administration roles.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(user.role === 'VENDOR' ? '/vendor-portal' : '/assets')}
+            className="mt-4 rounded-md bg-[#211D70] px-4 py-2 text-xs font-semibold text-white hover:bg-[#181454]"
+          >
+            Return to Console
+          </button>
+        </div>
+      );
+    } else if (cleanRoute === '/call-log') {
+      page = <CallLogPage />;
+    } else {
+      const match = cleanRoute.match(/^\/call-log\/([^/]+)$/);
+      if (match) {
+        page = <CallLogDetailPage callLogId={decodeURIComponent(match[1])} />;
+      }
     }
   } else if (cleanRoute.startsWith('/work-orders')) {
     if (isModuleDisabled('WORK_ORDERS')) {

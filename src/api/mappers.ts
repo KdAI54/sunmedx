@@ -2,8 +2,13 @@ import type {
   Asset,
   AssetCriticality,
   Calibration,
+  CallChannel,
+  CallLog,
+  CallLogStatus,
+  CallPriority,
   CapaRecord,
   CmmsModuleKey,
+  ComplaintCategory,
   ComplianceRecord,
   Contract,
   DemoLead,
@@ -81,6 +86,53 @@ export const ALLOWED_LEAD_STATUSES = new Set<LeadStatus>([
   'CLOSED_WON',
   'ARCHIVED',
 ]);
+
+export const ALLOWED_CALL_CHANNELS = new Set<CallChannel>([
+  'Phone',
+  'WhatsApp',
+  'Walk-in',
+  'QR Scan',
+  'Email',
+]);
+
+export const ALLOWED_COMPLAINT_CATEGORIES = new Set<ComplaintCategory>([
+  'Breakdown',
+  'Alarm/Error',
+  'Performance Issue',
+  'Safety Concern',
+  'Consumable/Accessory',
+  'Request for Service',
+  'Other',
+]);
+
+export const ALLOWED_CALL_PRIORITIES = new Set<CallPriority>([
+  'Critical',
+  'High',
+  'Medium',
+  'Low',
+]);
+
+export const ALLOWED_CALL_STATUSES = new Set<CallLogStatus>([
+  'New',
+  'Acknowledged',
+  'Converted to WO',
+  'Resolved at Call',
+  'Closed',
+]);
+
+export const CALL_LOG_SELECT_BASE = `
+  SELECT cl.*,
+    a.name as asset_name,
+    a.serial_number as asset_serial,
+    a.criticality as asset_criticality,
+    a.risk_score as asset_risk_score,
+    a.status as asset_status,
+    a.current_location as asset_location,
+    wo.status as linked_work_order_status
+  FROM call_logs cl
+  LEFT JOIN assets a ON a.id = cl.asset_id
+  LEFT JOIN work_orders wo ON wo.id = cl.linked_work_order_id
+`;
 
 export const WO_SELECT_BASE = `
   SELECT wo.*,
@@ -525,3 +577,65 @@ export async function recordWoActivityAsync(
     [randomId('act', 8), workOrderId, action, fromStatus, toStatus, note, performedBy, new Date().toISOString()]
   );
 }
+
+export function mapCallLogRow(r: Record<string, unknown>): CallLog {
+  const receivedAt = String(r.received_at);
+  const acknowledgedAt = r.acknowledged_at ? String(r.acknowledged_at) : null;
+  let responseTimeMinutes: number | null = null;
+  if (acknowledgedAt) {
+    const diffMs = new Date(acknowledgedAt).getTime() - new Date(receivedAt).getTime();
+    if (Number.isFinite(diffMs)) {
+      responseTimeMinutes = Math.max(0, Math.round(diffMs / 60_000));
+    }
+  }
+  return {
+    id: String(r.id),
+    receivedAt,
+    loggedBy: String(r.logged_by),
+    callerName: String(r.caller_name),
+    callerDepartment: String(r.caller_department),
+    callerPhone: r.caller_phone ? String(r.caller_phone) : null,
+    channel: String(r.channel) as CallChannel,
+    assetId: r.asset_id ? String(r.asset_id) : null,
+    assetFreeText: r.asset_free_text ? String(r.asset_free_text) : null,
+    assetName: r.asset_name ? String(r.asset_name) : null,
+    assetSerial: r.asset_serial ? String(r.asset_serial) : null,
+    assetCriticality: r.asset_criticality ? (String(r.asset_criticality) as AssetCriticality) : null,
+    assetRiskScore: r.asset_risk_score != null ? Number(r.asset_risk_score) : null,
+    assetStatus: r.asset_status ? (String(r.asset_status) as Asset['status']) : null,
+    assetLocation: r.asset_location ? String(r.asset_location) : null,
+    complaintCategory: String(r.complaint_category) as ComplaintCategory,
+    complaintDescription: String(r.complaint_description),
+    priority: String(r.priority) as CallPriority,
+    status: String(r.status) as CallLogStatus,
+    acknowledgedAt,
+    acknowledgedBy: r.acknowledged_by ? String(r.acknowledged_by) : null,
+    responseTimeMinutes,
+    linkedWorkOrderId: r.linked_work_order_id ? String(r.linked_work_order_id) : null,
+    linkedWorkOrderStatus: r.linked_work_order_status
+      ? (String(r.linked_work_order_status) as WorkOrderStatus)
+      : null,
+    resolutionNote: r.resolution_note ? String(r.resolution_note) : null,
+    closedAt: r.closed_at ? String(r.closed_at) : null,
+    escalationLevel: Number(r.escalation_level ?? 0),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at || r.created_at),
+  };
+}
+
+export async function recordCallLogActivityAsync(
+  db: DbClient,
+  callLogId: string,
+  action: string,
+  fromStatus: string | null,
+  toStatus: string | null,
+  note: string,
+  performedBy: string
+) {
+  await db.run(
+    `INSERT INTO call_log_activity (id, call_log_id, action, from_status, to_status, note, performed_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [randomId('clact', 8), callLogId, action, fromStatus, toStatus, note, performedBy, new Date().toISOString()]
+  );
+}
+

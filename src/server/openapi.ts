@@ -40,6 +40,20 @@ export const openApiSpec = {
     '/work-orders/{id}/close': {
       post: { summary: 'Close work order (enforces server-side CAPA gate)', responses: { '200': { description: 'Closed work order' }, '422': { description: 'CAPA gate blocked closure' } } },
     },
+    '/call-logs': {
+      get: { summary: 'List Call Log & NABH Complaint Register entries with KPI metrics', responses: { '200': { description: 'Call logs list & summary' } } },
+      post: { summary: 'Log a new clinical equipment breakdown or service call', responses: { '201': { description: 'Created call log entry' } } },
+    },
+    '/call-logs/{id}': {
+      get: { summary: 'Get call log detail, audit timeline, linked asset & 90-day repeat complaints', responses: { '200': { description: 'Call log detail' } } },
+      put: { summary: 'Update call log, add note, resolve at call, or close (blocked once Closed)', responses: { '200': { description: 'Updated call log' }, '409': { description: 'Closed call cannot be edited' } } },
+    },
+    '/call-logs/{id}/acknowledge': {
+      post: { summary: 'Acknowledge call log and record response time', responses: { '200': { description: 'Acknowledged call log' } } },
+    },
+    '/call-logs/{id}/convert': {
+      post: { summary: 'Convert call log into linked Work Order preserving CAPA gates', responses: { '201': { description: 'Converted call log & created work order' } } },
+    },
     '/pm-schedules': {
       get: { summary: 'List preventive maintenance schedules', responses: { '200': { description: 'PM schedules' } } },
       post: { summary: 'Create preventive maintenance schedule', responses: { '201': { description: 'Created PM schedule' } } },

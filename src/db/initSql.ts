@@ -70,8 +70,113 @@ const DEFAULT_ADMIN_HASH =
 
 const bootstrappedDbs = new WeakSet<D1Database>();
 
+export const CALL_LOGS_D1_SQL = `
+CREATE TABLE IF NOT EXISTS call_logs (
+  id TEXT PRIMARY KEY,
+  received_at TEXT NOT NULL,
+  logged_by TEXT NOT NULL,
+  caller_name TEXT NOT NULL,
+  caller_department TEXT NOT NULL,
+  caller_phone TEXT,
+  channel TEXT NOT NULL,
+  asset_id TEXT REFERENCES assets(id),
+  asset_free_text TEXT,
+  complaint_category TEXT NOT NULL,
+  complaint_description TEXT NOT NULL,
+  priority TEXT NOT NULL,
+  status TEXT NOT NULL,
+  acknowledged_at TEXT,
+  acknowledged_by TEXT,
+  linked_work_order_id TEXT REFERENCES work_orders(id),
+  resolution_note TEXT,
+  closed_at TEXT,
+  escalation_level INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS call_log_activity (
+  id TEXT PRIMARY KEY,
+  call_log_id TEXT NOT NULL REFERENCES call_logs(id),
+  action TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT,
+  note TEXT NOT NULL,
+  performed_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_call_logs_status ON call_logs(status);
+CREATE INDEX IF NOT EXISTS idx_call_logs_asset_id ON call_logs(asset_id);
+CREATE INDEX IF NOT EXISTS idx_call_logs_received_at ON call_logs(received_at DESC);
+CREATE INDEX IF NOT EXISTS idx_call_log_activity_call_id ON call_log_activity(call_log_id);
+`;
+
+const CALL_LOGS_SEED_D1_SQL = `
+INSERT OR IGNORE INTO call_logs (
+  id, received_at, logged_by, caller_name, caller_department, caller_phone,
+  channel, asset_id, asset_free_text, complaint_category, complaint_description,
+  priority, status, acknowledged_at, acknowledged_by, linked_work_order_id,
+  resolution_note, closed_at, escalation_level, created_at, updated_at
+) VALUES
+  ('CL-0001', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-330 minutes'), 'Rajesh Patel (Sr. BME Tech)', 'Dr. Kavita Rao', 'ICU', '+91 98201 44102', 'Phone', 'ast-002', NULL, 'Safety Concern', 'O2 proportional valve pressure drift alarm during pre-use ventilation check; patient shifted to backup unit.', 'Critical', 'New', NULL, NULL, NULL, NULL, NULL, 1, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-330 minutes'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-330 minutes')),
+  ('CL-0002', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-42 minutes'), 'Ananya Sharma (BME Head)', 'Nurse Rekha Menon', 'ICU', '+91 98204 77810', 'WhatsApp', 'ast-004', NULL, 'Alarm/Error', 'Crash cart biphasic defibrillator reports slow capacitor charge warning (>8s) on morning 30J test.', 'Critical', 'New', NULL, NULL, NULL, NULL, NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-42 minutes'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-42 minutes')),
+  ('CL-0003', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days'), 'Rajesh Patel (Sr. BME Tech)', 'Dr. Kavita Rao', 'ICU', '+91 98201 44102', 'Phone', 'ast-001', NULL, 'Breakdown', 'High expiratory resistance alert triggered during weaning trial at ICU Bed 01.', 'Critical', 'Converted to WO', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days', '+12 minutes'), 'Rajesh Patel (Sr. BME Tech)', 'wo-009', 'Converted to corrective WO-009; expiratory diaphragm replaced and verified.', NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-8 days')),
+  ('CL-0004', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-110 minutes'), 'Ananya Sharma (BME Head)', 'Sr. Nurse Priya Nair', 'ICU', '+91 98205 12990', 'QR Scan', 'ast-001', NULL, 'Alarm/Error', 'Intermittent proximal flow sensor occlusion alert during nebulization cycle.', 'High', 'Acknowledged', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-92 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, NULL, NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-110 minutes'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-92 minutes')),
+  ('CL-0005', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days'), 'Rajesh Patel (Sr. BME Tech)', 'Dr. Sameer Kulkarni', 'ICU', '+91 98208 33140', 'Walk-in', 'ast-001', NULL, 'Performance Issue', 'Inspiratory tidal volume reading fluctuating +/- 8% compared to clinical monitor spirometry.', 'High', 'Closed', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days', '+18 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, 'Flow sensor water trap drained and zero-calibrated at bedside; verified 500mL within +/-2%.', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days', '+55 minutes'), 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days', '+55 minutes')),
+  ('CL-0006', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-380 minutes'), 'Ananya Sharma (BME Head)', 'Dr. Meera Iyer', 'OT', '+91 98203 90011', 'Email', 'ast-015', NULL, 'Safety Concern', 'Pre-OT leak check detected 65 mL/min fresh-gas circuit leak in Modular OT-1 before morning list.', 'High', 'Converted to WO', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-365 minutes'), 'Ananya Sharma (BME Head)', 'wo-006', 'Escalated to inspection WO-006 with Dräger AMC engineer.', NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-380 minutes'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-360 minutes')),
+  ('CL-0007', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-10 hours'), 'Rajesh Patel (Sr. BME Tech)', 'Dr. Arjun Deshmukh', 'Radiology', '+91 98207 51204', 'Phone', 'ast-011', NULL, 'Performance Issue', 'Phased-array cardiac probe showing 20-degree sector dropout during cardiology echo clinic.', 'High', 'Converted to WO', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-585 minutes'), 'Rajesh Patel (Sr. BME Tech)', 'wo-004', 'Converted to WO-004 for transducer strain-relief repair with GE Precision Care.', NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-10 hours'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-8 hours')),
+  ('CL-0008', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-26 hours'), 'Rajesh Patel (Sr. BME Tech)', 'ER Lab Lead Vikas Joshi', 'ER', '+91 98206 44321', 'Walk-in', 'ast-014', NULL, 'Consumable/Accessory', 'ER blood gas analyzer paper thermal printer jammed during shift change; requested thermal roll & cleaning.', 'Medium', 'Resolved at Call', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-1550 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, 'Cleared paper feed roller debris and loaded fresh thermal roll; test slip verified.', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-1535 minutes'), 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-26 hours'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-1535 minutes')),
+  ('CL-0009', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-210 minutes'), 'Ananya Sharma (BME Head)', 'Nurse Sunita Verma', 'NICU', '+91 98209 61882', 'WhatsApp', 'ast-007', NULL, 'Request for Service', 'Skin temperature probe adhesive sensor replacement requested for Giraffe Omnibed at Step-Down 2.', 'Low', 'Resolved at Call', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-198 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, 'Supplied sealed OEM reusable skin probe and verified 36.5°C reference reading with NICU charge nurse.', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-180 minutes'), 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-210 minutes'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-180 minutes')),
+  ('CL-0010', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-3 days'), 'Ananya Sharma (BME Head)', 'Tech Imran Khan', 'Radiology', '+91 98202 11904', 'Email', 'ast-008', NULL, 'Performance Issue', 'CT gantry table longitudinal laser alignment drift of ~1.5mm noted during phantom QA check.', 'Medium', 'Acknowledged', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-3 days', '+28 minutes'), 'Ananya Sharma (BME Head)', NULL, NULL, NULL, 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-3 days'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-3 days', '+28 minutes')),
+  ('CL-0011', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-14 days'), 'Rajesh Patel (Sr. BME Tech)', 'OT Scrub Lead Asha Rao', 'OT', '+91 98203 74220', 'QR Scan', 'ast-016', NULL, 'Alarm/Error', 'Return electrode REM impedance alert triggered when using disposable dispersive pad in Modular OT-2.', 'Medium', 'Closed', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-14 days', '+15 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, 'Inspected patient return cable pin continuity and replaced faulty disposable pad lot; unit passed self-test.', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-14 days', '+45 minutes'), 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-14 days'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-14 days', '+45 minutes')),
+  ('CL-0012', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-45 days'), 'Rajesh Patel (Sr. BME Tech)', 'Dr. Kavita Rao', 'ICU', '+91 98201 44102', 'WhatsApp', 'ast-001', NULL, 'Alarm/Error', 'Repeated O2 sensor calibration prompt after overnight humidifier run at ICU Bed 01.', 'High', 'Closed', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-45 days', '+20 minutes'), 'Rajesh Patel (Sr. BME Tech)', NULL, 'Performed 21%/100% O2 cell calibration and checked paramagnetic sensor zero offset.', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-45 days', '+65 minutes'), 0, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-45 days'), strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-45 days', '+65 minutes'));
+
+INSERT OR IGNORE INTO call_log_activity (
+  id, call_log_id, action, from_status, to_status, note, performed_by, created_at
+) VALUES
+  ('clact-001', 'CL-0001', 'LOGGED', NULL, 'New', 'Critical breakdown call logged via Phone from ICU (Dr. Kavita Rao).', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-330 minutes')),
+  ('clact-002', 'CL-0002', 'LOGGED', NULL, 'New', 'Critical alarm report logged via WhatsApp from ICU (Nurse Rekha Menon).', 'Ananya Sharma (BME Head)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-42 minutes')),
+  ('clact-003', 'CL-0003', 'LOGGED', NULL, 'New', 'Ventilator high expiratory resistance call logged.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days')),
+  ('clact-004', 'CL-0003', 'ACKNOWLEDGED', 'New', 'Acknowledged', 'Dispatched to ICU Bed 01 within 12 minutes.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days', '+12 minutes')),
+  ('clact-005', 'CL-0003', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted into Work Order WO-009 (CAPA required for Life Support).', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-9 days', '+15 minutes')),
+  ('clact-006', 'CL-0004', 'LOGGED', NULL, 'New', 'QR Scan call logged for ICU Mechanical Ventilator #1.', 'Ananya Sharma (BME Head)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-110 minutes')),
+  ('clact-007', 'CL-0004', 'ACKNOWLEDGED', 'New', 'Acknowledged', 'Assigned bedside flow-sensor check; technician en route.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-92 minutes')),
+  ('clact-008', 'CL-0005', 'LOGGED', NULL, 'New', 'Walk-in complaint logged for ICU Mechanical Ventilator #1.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days')),
+  ('clact-009', 'CL-0005', 'CLOSED', 'Acknowledged', 'Closed', 'Flow sensor water trap drained and zero-calibrated; closed.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-24 days', '+55 minutes')),
+  ('clact-010', 'CL-0006', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted to inspection Work Order WO-006.', 'Ananya Sharma (BME Head)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-360 minutes')),
+  ('clact-011', 'CL-0007', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted to corrective Work Order WO-004.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-580 minutes')),
+  ('clact-012', 'CL-0008', 'RESOLVED_AT_CALL', 'Acknowledged', 'Resolved at Call', 'Thermal paper jam cleared at ER Stat Lab without WO.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-1535 minutes')),
+  ('clact-013', 'CL-0009', 'RESOLVED_AT_CALL', 'Acknowledged', 'Resolved at Call', 'Replacement skin temperature probe delivered and verified.', 'Rajesh Patel (Sr. BME Tech)', strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now', '-180 minutes'));
+`;
+
+async function ensureCallLogsTableAndSeedD1(db: D1Database): Promise<void> {
+  const ddlStatements = splitSqlStatements(CALL_LOGS_D1_SQL);
+  if (typeof db.batch === 'function' && ddlStatements.length > 0) {
+    await db.batch(ddlStatements.map((s) => db.prepare(s)));
+  } else {
+    for (const s of ddlStatements) {
+      await db.prepare(s).run();
+    }
+  }
+  const existing = await db
+    .prepare('SELECT COUNT(*) as cnt FROM call_logs')
+    .first<{ cnt: number }>()
+    .catch(() => null);
+  if (!existing || Number(existing.cnt) === 0) {
+    const seedStatements = splitSqlStatements(CALL_LOGS_SEED_D1_SQL);
+    if (typeof db.batch === 'function' && seedStatements.length > 0) {
+      await db.batch(seedStatements.map((s) => db.prepare(s)));
+    } else {
+      for (const s of seedStatements) {
+        await db.prepare(s).run();
+      }
+    }
+  }
+}
+
 export async function initializeD1Database(db: D1Database): Promise<{ count: number }> {
-  const statements = splitSqlStatements(INIT_D1_SQL);
+  const statements = splitSqlStatements(`${INIT_D1_SQL}\n${CALL_LOGS_D1_SQL}\n${CALL_LOGS_SEED_D1_SQL}`);
   try {
     if (typeof db.batch === 'function' && statements.length > 0) {
       await db.batch(statements.map((stmt) => db.prepare(stmt)));
@@ -105,6 +210,7 @@ export async function ensureD1Bootstrap(db: D1Database, force = false): Promise<
         .first<{ value: string }>()
         .catch(() => null);
       if (claimed?.value === '1') {
+        await ensureCallLogsTableAndSeedD1(db);
         bootstrappedDbs.add(db);
         return;
       }
@@ -127,6 +233,7 @@ export async function ensureD1Bootstrap(db: D1Database, force = false): Promise<
           .bind(DEFAULT_ADMIN_HASH)
           .run();
       }
+      await ensureCallLogsTableAndSeedD1(db);
     }
     bootstrappedDbs.add(db);
   } catch (err) {

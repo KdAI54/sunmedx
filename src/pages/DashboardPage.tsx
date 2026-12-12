@@ -16,6 +16,7 @@ import {
   ExternalLink,
   FileText,
   Gauge,
+  PhoneCall,
   Plus,
   RefreshCw,
   Search,
@@ -93,6 +94,8 @@ interface DashboardKpis {
   totalCalibrations: number;
   failedCalibrationsCount: number;
   openWorkOrdersCount: number;
+  openCallsCount?: number;
+  unacknowledgedCallsCount?: number;
   pendingCapaCount: number;
   closedWorkOrdersCount: number;
   totalWorkOrdersCount: number;
@@ -487,6 +490,40 @@ export const DashboardPage: React.FC<{ section: 'overview' | 'fleet' | 'technici
 
           {section === 'overview' && (
             <div className="space-y-6">
+              {user && ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(user.role) && (
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-[#24284A] dark:bg-[#141836]">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-[#D9232E] dark:bg-rose-950/50 dark:text-rose-400">
+                      <PhoneCall className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="font-display text-sm font-bold text-[#211D70] dark:text-white">
+                          Open Calls &amp; Complaint Register
+                        </h2>
+                        <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-bold text-[#D9232E] tabular-nums dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+                          {kpis.unacknowledgedCallsCount ?? 0} unacknowledged
+                        </span>
+                        <span className="font-mono text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                          · {kpis.openCallsCount ?? 0} open total
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Track bedside breakdown calls, SLA response timers, and NABH complaint closures.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/call-log')}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#211D70] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#181454] whitespace-nowrap"
+                  >
+                    Open Call Log
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
               {/* Structured Governance Action Queue + Criticality Mix */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch">
                 <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 lg:col-span-7 dark:border-[#24284A] dark:bg-[#141836]">

@@ -1,12 +1,13 @@
 import type {
   Calibration,
+  CallLog,
   CapaRecord,
   ComplianceRecord,
   PreventiveMaintenanceSchedule,
   WorkOrder,
 } from '../types/cmms';
 import type { ComplianceSummary } from './cmmsRules';
-import { formatPartsSummary, getComplianceScoreTone } from './cmmsRules';
+import { formatCallResponseDuration, formatPartsSummary, getComplianceScoreTone } from './cmmsRules';
 
 export interface AuditBinderPayload {
   generatedAt: string;
@@ -36,6 +37,22 @@ export interface AuditBinderPayload {
     closedWorkOrders: number;
     validUntil: string;
   }>;
+  callLogSummary?: {
+    totalCalls: number;
+    openCalls: number;
+    unacknowledgedCount: number;
+    avgResponseMinutes: number;
+    convertedToWoCount: number;
+    resolvedAtCallCount: number;
+    closedCount: number;
+    repeatFailureDevices: Array<{
+      assetId: string;
+      assetName: string;
+      assetSerial: string;
+      callCount: number;
+    }>;
+    recentCalls: CallLog[];
+  };
 }
 
 const TONE_RGB: Record<'red' | 'amber' | 'green', [number, number, number]> = {
@@ -370,6 +387,28 @@ export async function buildAuditBinderPdf(data: AuditBinderPayload, targetStanda
       t.validUntil,
     ])
   );
+
+  // ==================== SECTION 7: CALL LOG & NABH BREAKDOWN REGISTER ====================
+  if (data.callLogSummary) {
+    const cls = data.callLogSummary;
+    drawSectionHeader(
+      `7. Call Log & NABH Breakdown Complaint Register (${cls.totalCalls} Logged Calls)`,
+      `Open: ${cls.openCalls} · Unack: ${cls.unacknowledgedCount} · Avg Response: ${formatCallResponseDuration(cls.avgResponseMinutes)} · Converted to WO: ${cls.convertedToWoCount} · Closed/Resolved: ${cls.resolvedAtCallCount + cls.closedCount}`
+    );
+    drawTable(
+      ['CL ID', 'Received', 'Caller & Dept', 'Device', 'Category / Priority', 'Action / Status', 'WO / Closed'],
+      [48, 56, 86, 95, 76, 86, 68],
+      cls.recentCalls.map((cl) => [
+        cl.id,
+        cl.receivedAt.slice(0, 16).replace('T', ' '),
+        `${cl.callerName}\n${cl.callerDepartment}`,
+        `${cl.assetName || cl.assetFreeText || 'Unlisted'}\n${cl.assetSerial || ''}`,
+        `${cl.complaintCategory}\n${cl.priority}`,
+        cl.resolutionNote ? `${cl.status}\n${cl.resolutionNote}` : cl.status,
+        `${cl.linkedWorkOrderId ? cl.linkedWorkOrderId.toUpperCase() : '—'}\n${cl.closedAt ? cl.closedAt.slice(0, 10) : 'Open'}`,
+      ])
+    );
+  }
 
   addFooter();
 

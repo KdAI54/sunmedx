@@ -384,6 +384,46 @@ export function initSchemaAndSeed() {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS call_logs (
+      id TEXT PRIMARY KEY,
+      received_at TEXT NOT NULL,
+      logged_by TEXT NOT NULL,
+      caller_name TEXT NOT NULL,
+      caller_department TEXT NOT NULL,
+      caller_phone TEXT,
+      channel TEXT NOT NULL,
+      asset_id TEXT REFERENCES assets(id),
+      asset_free_text TEXT,
+      complaint_category TEXT NOT NULL,
+      complaint_description TEXT NOT NULL,
+      priority TEXT NOT NULL,
+      status TEXT NOT NULL,
+      acknowledged_at TEXT,
+      acknowledged_by TEXT,
+      linked_work_order_id TEXT REFERENCES work_orders(id),
+      resolution_note TEXT,
+      closed_at TEXT,
+      escalation_level INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS call_log_activity (
+      id TEXT PRIMARY KEY,
+      call_log_id TEXT NOT NULL REFERENCES call_logs(id),
+      action TEXT NOT NULL,
+      from_status TEXT,
+      to_status TEXT,
+      note TEXT NOT NULL,
+      performed_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_call_logs_status ON call_logs(status);
+    CREATE INDEX IF NOT EXISTS idx_call_logs_asset_id ON call_logs(asset_id);
+    CREATE INDEX IF NOT EXISTS idx_call_logs_received_at ON call_logs(received_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_call_log_activity_call_id ON call_log_activity(call_log_id);
+
     DROP TABLE IF EXISTS campaign_leads;
   `);
 
@@ -558,9 +598,331 @@ export function initSchemaAndSeed() {
     }
   };
 
+  const ensureCallLogSeedData = () => {
+    const existingCalls = db.prepare(`SELECT COUNT(*) as cnt FROM call_logs`).get() as { cnt: number };
+    if (existingCalls.cnt > 0) return;
+
+    const liveNow = Date.now();
+    const relMinutes = (mins: number) => new Date(liveNow + mins * 60_000).toISOString();
+    const relHours = (hrs: number) => new Date(liveNow + hrs * 3_600_000).toISOString();
+    const relDays = (days: number) => new Date(liveNow + days * 86_400_000).toISOString();
+
+    const insertCall = db.prepare(`
+      INSERT OR IGNORE INTO call_logs (
+        id, received_at, logged_by, caller_name, caller_department, caller_phone,
+        channel, asset_id, asset_free_text, complaint_category, complaint_description,
+        priority, status, acknowledged_at, acknowledged_by, linked_work_order_id,
+        resolution_note, closed_at, escalation_level, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const seededCalls: Array<Array<string | number | null>> = [
+      [
+        'CL-0001',
+        relMinutes(-330),
+        'Rajesh Patel (Sr. BME Tech)',
+        'Dr. Kavita Rao',
+        'ICU',
+        '+91 98201 44102',
+        'Phone',
+        'ast-002',
+        null,
+        'Safety Concern',
+        'O2 proportional valve pressure drift alarm during pre-use ventilation check; patient shifted to backup unit.',
+        'Critical',
+        'New',
+        null,
+        null,
+        null,
+        null,
+        null,
+        1,
+        relMinutes(-330),
+        relMinutes(-330),
+      ],
+      [
+        'CL-0002',
+        relMinutes(-42),
+        'Ananya Sharma (BME Head)',
+        'Nurse Rekha Menon',
+        'ICU',
+        '+91 98204 77810',
+        'WhatsApp',
+        'ast-004',
+        null,
+        'Alarm/Error',
+        'Crash cart biphasic defibrillator reports slow capacitor charge warning (>8s) on morning 30J test.',
+        'Critical',
+        'New',
+        null,
+        null,
+        null,
+        null,
+        null,
+        0,
+        relMinutes(-42),
+        relMinutes(-42),
+      ],
+      [
+        'CL-0003',
+        relDays(-9),
+        'Rajesh Patel (Sr. BME Tech)',
+        'Dr. Kavita Rao',
+        'ICU',
+        '+91 98201 44102',
+        'Phone',
+        'ast-001',
+        null,
+        'Breakdown',
+        'High expiratory resistance alert triggered during weaning trial at ICU Bed 01.',
+        'Critical',
+        'Converted to WO',
+        new Date(new Date(relDays(-9)).getTime() + 12 * 60_000).toISOString(),
+        'Rajesh Patel (Sr. BME Tech)',
+        'wo-009',
+        'Converted to corrective WO-009; expiratory diaphragm replaced and verified.',
+        null,
+        0,
+        relDays(-9),
+        relDays(-8),
+      ],
+      [
+        'CL-0004',
+        relMinutes(-110),
+        'Ananya Sharma (BME Head)',
+        'Sr. Nurse Priya Nair',
+        'ICU',
+        '+91 98205 12990',
+        'QR Scan',
+        'ast-001',
+        null,
+        'Alarm/Error',
+        'Intermittent proximal flow sensor occlusion alert during nebulization cycle.',
+        'High',
+        'Acknowledged',
+        relMinutes(-92),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        null,
+        null,
+        0,
+        relMinutes(-110),
+        relMinutes(-92),
+      ],
+      [
+        'CL-0005',
+        relDays(-24),
+        'Rajesh Patel (Sr. BME Tech)',
+        'Dr. Sameer Kulkarni',
+        'ICU',
+        '+91 98208 33140',
+        'Walk-in',
+        'ast-001',
+        null,
+        'Performance Issue',
+        'Inspiratory tidal volume reading fluctuating +/- 8% compared to clinical monitor spirometry.',
+        'High',
+        'Closed',
+        new Date(new Date(relDays(-24)).getTime() + 18 * 60_000).toISOString(),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        'Flow sensor water trap drained and zero-calibrated at bedside; verified 500mL within +/-2%.',
+        new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString(),
+        0,
+        relDays(-24),
+        new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString(),
+      ],
+      [
+        'CL-0006',
+        relMinutes(-380),
+        'Ananya Sharma (BME Head)',
+        'Dr. Meera Iyer',
+        'OT',
+        '+91 98203 90011',
+        'Email',
+        'ast-015',
+        null,
+        'Safety Concern',
+        'Pre-OT leak check detected 65 mL/min fresh-gas circuit leak in Modular OT-1 before morning list.',
+        'High',
+        'Converted to WO',
+        relMinutes(-365),
+        'Ananya Sharma (BME Head)',
+        'wo-006',
+        'Escalated to inspection WO-006 with Dräger AMC engineer.',
+        null,
+        0,
+        relMinutes(-380),
+        relMinutes(-360),
+      ],
+      [
+        'CL-0007',
+        relHours(-10),
+        'Rajesh Patel (Sr. BME Tech)',
+        'Dr. Arjun Deshmukh',
+        'Radiology',
+        '+91 98207 51204',
+        'Phone',
+        'ast-011',
+        null,
+        'Performance Issue',
+        'Phased-array cardiac probe showing 20-degree sector dropout during cardiology echo clinic.',
+        'High',
+        'Converted to WO',
+        relMinutes(-585),
+        'Rajesh Patel (Sr. BME Tech)',
+        'wo-004',
+        'Converted to WO-004 for transducer strain-relief repair with GE Precision Care.',
+        null,
+        0,
+        relHours(-10),
+        relHours(-8),
+      ],
+      [
+        'CL-0008',
+        relHours(-26),
+        'Rajesh Patel (Sr. BME Tech)',
+        'ER Lab Lead Vikas Joshi',
+        'ER',
+        '+91 98206 44321',
+        'Walk-in',
+        'ast-014',
+        null,
+        'Consumable/Accessory',
+        'ER blood gas analyzer paper thermal printer jammed during shift change; requested thermal roll & cleaning.',
+        'Medium',
+        'Resolved at Call',
+        relMinutes(-1550),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        'Cleared paper feed roller debris and loaded fresh thermal roll; test slip verified.',
+        relMinutes(-1535),
+        0,
+        relHours(-26),
+        relMinutes(-1535),
+      ],
+      [
+        'CL-0009',
+        relMinutes(-210),
+        'Ananya Sharma (BME Head)',
+        'Nurse Sunita Verma',
+        'NICU',
+        '+91 98209 61882',
+        'WhatsApp',
+        'ast-007',
+        null,
+        'Request for Service',
+        'Skin temperature probe adhesive sensor replacement requested for Giraffe Omnibed at Step-Down 2.',
+        'Low',
+        'Resolved at Call',
+        relMinutes(-198),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        'Supplied sealed OEM reusable skin probe and verified 36.5°C reference reading with NICU charge nurse.',
+        relMinutes(-180),
+        0,
+        relMinutes(-210),
+        relMinutes(-180),
+      ],
+      [
+        'CL-0010',
+        relDays(-3),
+        'Ananya Sharma (BME Head)',
+        'Tech Imran Khan',
+        'Radiology',
+        '+91 98202 11904',
+        'Email',
+        'ast-008',
+        null,
+        'Performance Issue',
+        'CT gantry table longitudinal laser alignment drift of ~1.5mm noted during phantom QA check.',
+        'Medium',
+        'Acknowledged',
+        new Date(new Date(relDays(-3)).getTime() + 28 * 60_000).toISOString(),
+        'Ananya Sharma (BME Head)',
+        null,
+        null,
+        null,
+        0,
+        relDays(-3),
+        new Date(new Date(relDays(-3)).getTime() + 28 * 60_000).toISOString(),
+      ],
+      [
+        'CL-0011',
+        relDays(-14),
+        'Rajesh Patel (Sr. BME Tech)',
+        'OT Scrub Lead Asha Rao',
+        'OT',
+        '+91 98203 74220',
+        'QR Scan',
+        'ast-016',
+        null,
+        'Alarm/Error',
+        'Return electrode REM impedance alert triggered when using disposable dispersive pad in Modular OT-2.',
+        'Medium',
+        'Closed',
+        new Date(new Date(relDays(-14)).getTime() + 15 * 60_000).toISOString(),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        'Inspected patient return cable pin continuity and replaced faulty disposable pad lot; unit passed self-test.',
+        new Date(new Date(relDays(-14)).getTime() + 45 * 60_000).toISOString(),
+        0,
+        relDays(-14),
+        new Date(new Date(relDays(-14)).getTime() + 45 * 60_000).toISOString(),
+      ],
+      [
+        'CL-0012',
+        relDays(-45),
+        'Rajesh Patel (Sr. BME Tech)',
+        'Dr. Kavita Rao',
+        'ICU',
+        '+91 98201 44102',
+        'WhatsApp',
+        'ast-001',
+        null,
+        'Alarm/Error',
+        'Repeated O2 sensor calibration prompt after overnight humidifier run at ICU Bed 01.',
+        'High',
+        'Closed',
+        new Date(new Date(relDays(-45)).getTime() + 20 * 60_000).toISOString(),
+        'Rajesh Patel (Sr. BME Tech)',
+        null,
+        'Performed 21%/100% O2 cell calibration and checked paramagnetic sensor zero offset.',
+        new Date(new Date(relDays(-45)).getTime() + 65 * 60_000).toISOString(),
+        0,
+        relDays(-45),
+        new Date(new Date(relDays(-45)).getTime() + 65 * 60_000).toISOString(),
+      ],
+    ];
+    for (const c of seededCalls) insertCall.run(...c);
+
+    const insertAct = db.prepare(`
+      INSERT OR IGNORE INTO call_log_activity (
+        id, call_log_id, action, from_status, to_status, note, performed_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const seededActs: Array<Array<string | null>> = [
+      ['clact-001', 'CL-0001', 'LOGGED', null, 'New', 'Critical breakdown call logged via Phone from ICU (Dr. Kavita Rao).', 'Rajesh Patel (Sr. BME Tech)', relMinutes(-330)],
+      ['clact-002', 'CL-0002', 'LOGGED', null, 'New', 'Critical alarm report logged via WhatsApp from ICU (Nurse Rekha Menon).', 'Ananya Sharma (BME Head)', relMinutes(-42)],
+      ['clact-003', 'CL-0003', 'LOGGED', null, 'New', 'Ventilator high expiratory resistance call logged.', 'Rajesh Patel (Sr. BME Tech)', relDays(-9)],
+      ['clact-004', 'CL-0003', 'ACKNOWLEDGED', 'New', 'Acknowledged', 'Dispatched to ICU Bed 01 within 12 minutes.', 'Rajesh Patel (Sr. BME Tech)', new Date(new Date(relDays(-9)).getTime() + 12 * 60_000).toISOString()],
+      ['clact-005', 'CL-0003', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted into Work Order WO-009 (CAPA required for Life Support).', 'Rajesh Patel (Sr. BME Tech)', new Date(new Date(relDays(-9)).getTime() + 15 * 60_000).toISOString()],
+      ['clact-006', 'CL-0004', 'LOGGED', null, 'New', 'QR Scan call logged for ICU Mechanical Ventilator #1.', 'Ananya Sharma (BME Head)', relMinutes(-110)],
+      ['clact-007', 'CL-0004', 'ACKNOWLEDGED', 'New', 'Acknowledged', 'Assigned bedside flow-sensor check; technician en route.', 'Rajesh Patel (Sr. BME Tech)', relMinutes(-92)],
+      ['clact-008', 'CL-0005', 'LOGGED', null, 'New', 'Walk-in complaint logged for ICU Mechanical Ventilator #1.', 'Rajesh Patel (Sr. BME Tech)', relDays(-24)],
+      ['clact-009', 'CL-0005', 'CLOSED', 'Acknowledged', 'Closed', 'Flow sensor water trap drained and zero-calibrated; closed.', 'Rajesh Patel (Sr. BME Tech)', new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString()],
+      ['clact-010', 'CL-0006', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted to inspection Work Order WO-006.', 'Ananya Sharma (BME Head)', relMinutes(-360)],
+      ['clact-011', 'CL-0007', 'CONVERTED_TO_WO', 'Acknowledged', 'Converted to WO', 'Converted to corrective Work Order WO-004.', 'Rajesh Patel (Sr. BME Tech)', relMinutes(-580)],
+      ['clact-012', 'CL-0008', 'RESOLVED_AT_CALL', 'Acknowledged', 'Resolved at Call', 'Thermal paper jam cleared at ER Stat Lab without WO.', 'Rajesh Patel (Sr. BME Tech)', relMinutes(-1535)],
+      ['clact-013', 'CL-0009', 'RESOLVED_AT_CALL', 'Acknowledged', 'Resolved at Call', 'Replacement skin temperature probe delivered and verified.', 'Rajesh Patel (Sr. BME Tech)', relMinutes(-180)],
+    ];
+    for (const a of seededActs) insertAct.run(...a);
+  };
+
   const existingHospital = db.prepare('SELECT id FROM hospitals LIMIT 1').get();
   if (existingHospital) {
     ensureSaasSeedData();
+    ensureCallLogSeedData();
     return;
   }
 
@@ -962,4 +1324,5 @@ export function initSchemaAndSeed() {
   );
 
   ensureSaasSeedData();
+  ensureCallLogSeedData();
 }

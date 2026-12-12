@@ -16,6 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import type { AccreditationStandard, ComplianceRecord } from '../types/cmms';
 import { buildAuditBinderPdf, type AuditBinderPayload } from '../utils/auditBinderPdf';
 import {
+  formatCallResponseDuration,
   formatPartsSummary,
   getComplianceScoreTone,
   type ComplianceSummary,
@@ -316,6 +317,49 @@ export const CompliancePage: React.FC<{
               </li>
             ))}
           </ul>
+
+          {binderData.callLogSummary && (
+            <>
+              <h2 className="mt-8 font-display text-base font-bold text-slate-900 dark:text-slate-100">
+                7. Call Log &amp; NABH Breakdown Complaint Register ({binderData.callLogSummary.totalCalls} Logged Calls)
+              </h2>
+              <div className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                  <p className="text-slate-500">Open / Unacknowledged</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {binderData.callLogSummary.openCalls} / {binderData.callLogSummary.unacknowledgedCount}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                  <p className="text-slate-500">Avg Response Time</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {formatCallResponseDuration(binderData.callLogSummary.avgResponseMinutes)}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                  <p className="text-slate-500">Converted to WO</p>
+                  <p className="mt-0.5 font-mono font-bold text-slate-900 dark:text-slate-100">
+                    {binderData.callLogSummary.convertedToWoCount}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                  <p className="text-slate-500">Repeat Failure Devices (90d)</p>
+                  <p className="mt-0.5 font-mono font-bold text-amber-600 dark:text-amber-400">
+                    {binderData.callLogSummary.repeatFailureDevices.length}
+                  </p>
+                </div>
+              </div>
+              <ul className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+                {binderData.callLogSummary.recentCalls.map((cl) => (
+                  <li key={cl.id} className="font-mono">
+                    {cl.id} · {cl.receivedAt.slice(0, 10)} · {cl.callerName} ({cl.callerDepartment}) ·{' '}
+                    {cl.assetName || cl.assetFreeText || 'Unlisted'} · {cl.priority} · {cl.status}
+                    {cl.linkedWorkOrderId ? ` · WO ${cl.linkedWorkOrderId.toUpperCase()}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       </div>
     );

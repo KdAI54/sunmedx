@@ -4,6 +4,8 @@ import type {
   AssetCriticality,
   Calibration,
   CalibrationResult,
+  CallLogStatus,
+  CallPriority,
   CapaRecord,
   ComplianceRecord,
   ContractStatus,
@@ -600,3 +602,117 @@ export function getTechnicianInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
+export const CALL_SLA_HOURS: Record<CallPriority, number> = {
+  Critical: 4,
+  High: 12,
+  Medium: 24,
+  Low: 72,
+};
+
+export interface CallLogSlaEvaluation {
+  tier: 'ON_TRACK' | 'WARNING_50' | 'BREACHED' | 'ACKNOWLEDGED' | 'CLOSED';
+  elapsedMs: number;
+  slaHours: number;
+  elapsedPercent: number;
+  breached: boolean;
+  label: string;
+}
+
+export function formatCallResponseDuration(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes)) return '—';
+  const rounded = Math.max(0, Math.round(minutes));
+  if (rounded < 60) return `${rounded}m`;
+  const days = Math.floor(rounded / (60 * 24));
+  const hours = Math.floor((rounded % (60 * 24)) / 60);
+  const mins = rounded % 60;
+  if (days > 0) return `${days}d ${hours}h`;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+export function evaluateCallLogSla(
+  receivedAtIso: string,
+  priority: CallPriority,
+  status: CallLogStatus,
+  acknowledgedAtIso?: string | null,
+  nowMs: number = Date.now()
+): CallLogSlaEvaluation {
+  const slaHours = CALL_SLA_HOURS[priority] ?? 24;
+  const slaMs = slaHours * 60 * 60 * 1000;
+  const startMs = new Date(receivedAtIso).getTime();
+
+  if (status !== 'New') {
+    const endMs = acknowledgedAtIso ? new Date(acknowledgedAtIso).getTime() : startMs;
+    const respMs = Math.max(0, endMs - startMs);
+    const respMins = Math.max(1, Math.round(respMs / 60_000));
+    const breached = Boolean(acknowledgedAtIso && respMs > slaMs);
+    const label = acknowledgedAtIso
+      ? `${formatCallResponseDuration(respMins)}`
+      : status === 'Resolved at Call' || status === 'Closed'
+        ? 'Closed'
+        : 'Logged';
+    return {
+      tier: breached ? 'BREACHED' : status === 'Closed' || status === 'Resolved at Call' ? 'CLOSED' : 'ACKNOWLEDGED',
+      elapsedMs: respMs,
+      slaHours,
+      elapsedPercent: Math.min(200, Math.round((respMs / slaMs) * 100)),
+      breached,
+      label,
+    };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - startMs);
+  const elapsedPercent = Math.round((elapsedMs / slaMs) * 100);
+  const breached = elapsedMs >= slaMs;
+
+  if (breached) {
+    return {
+      tier: 'BREACHED',
+      elapsedMs,
+      slaHours,
+      elapsedPercent,
+      breached: true,
+      label: `${formatDurationMs(elapsedMs)} · SLA Breached`,
+    };
+  }
+
+  if (elapsedPercent >= 50) {
+    return {
+      tier: 'WARNING_50',
+      elapsedMs,
+      slaHours,
+      elapsedPercent,
+      breached: false,
+      label: `${formatDurationMs(elapsedMs)} / ${slaHours}h`,
+    };
+  }
+
+  return {
+    tier: 'ON_TRACK',
+    elapsedMs,
+    slaHours,
+    elapsedPercent,
+    breached: false,
+    label: `${formatDurationMs(elapsedMs)} / ${slaHours}h`,
+  };
+}
+
+export function mapCallPriorityToWoPriority(priority: CallPriority): WorkOrderPriority {
+  switch (priority) {
+    case 'Critical':
+      return 'CRITICAL';
+    case 'High':
+      return 'HIGH';
+    case 'Medium':
+      return 'MEDIUM';
+    case 'Low':
+      return 'LOW';
+  }
+}
+
+export function deriveCallPriorityFromCriticality(
+  criticality?: AssetCriticality | null
+): CallPriority {
+  if (criticality === 'LIFE_SUPPORT') return 'Critical';
+  if (criticality === 'DIAGNOSTIC') return 'High';
+  return 'Medium';
+}

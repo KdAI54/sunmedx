@@ -403,6 +403,7 @@ export async function runBackgroundChecksAsync(db: DbClient): Promise<{
   escalatedWorkOrders: number;
   clinicallyBlockedAssets: number;
   contractAlerts: number;
+  escalatedCalls: number;
 }> {
   const nowMs = Date.now();
   let escalatedWorkOrders = 0;
@@ -622,5 +623,67 @@ export async function runBackgroundChecksAsync(db: DbClient): Promise<{
     }
   }
 
-  return { escalatedWorkOrders, clinicallyBlockedAssets, contractAlerts };
+  const escalatedCalls = await checkCallLogEscalationsAsync(db, nowMs);
+
+  return { escalatedWorkOrders, clinicallyBlockedAssets, contractAlerts, escalatedCalls };
 }
+
+export async function checkCallLogEscalationsAsync(
+  db: DbClient,
+  nowMs: number = Date.now()
+): Promise<number> {
+  let escalatedCalls = 0;
+  const openCriticalCalls = await db.all<{
+    id: string;
+    received_at: string;
+    caller_department: string;
+    escalation_level: number;
+    asset_name: string | null;
+    asset_free_text: string | null;
+  }>(
+    `SELECT cl.id, cl.received_at, cl.caller_department, cl.escalation_level, a.name as asset_name, cl.asset_free_text
+     FROM call_logs cl
+     LEFT JOIN assets a ON a.id = cl.asset_id
+     WHERE cl.status = 'New' AND cl.priority = 'Critical'`
+  ).catch(() => []);
+
+  for (const call of openCriticalCalls) {
+    const ageMinutes = (nowMs - new Date(call.received_at).getTime()) / 60_000;
+    const deviceLabel = call.asset_name || call.asset_free_text || 'Unregistered Device';
+    if (ageMinutes >= 30) {
+      await ensureNotificationAsync(
+        db,
+        `cl-alert-30m-${call.id}`,
+        `Unacknowledged Critical Call (${call.id})`,
+        `${call.id} from ${call.caller_department} (${deviceLabel}) has been awaiting acknowledgement for over 30 minutes.`,
+        'CRITICAL',
+        'IN_APP',
+        'BME_HEAD',
+        'call_log',
+        call.id
+      );
+    }
+    if (ageMinutes >= 60) {
+      if ((call.escalation_level ?? 0) < 1) {
+        await db.run(`UPDATE call_logs SET escalation_level = 1, updated_at = ? WHERE id = ?`, [
+          new Date(nowMs).toISOString(),
+          call.id,
+        ]);
+        escalatedCalls += 1;
+      }
+      await ensureNotificationAsync(
+        db,
+        `cl-esc-60m-${call.id}`,
+        `Call Escalation Level 1 (${call.id})`,
+        `${call.id} (${call.caller_department} · ${deviceLabel}) exceeded 60m unacknowledged Critical threshold. Escalated to BME Head.`,
+        'CRITICAL',
+        'EMAIL',
+        'BME_HEAD',
+        'call_log',
+        call.id
+      );
+    }
+  }
+  return escalatedCalls;
+}
+

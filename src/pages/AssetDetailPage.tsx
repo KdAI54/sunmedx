@@ -11,6 +11,7 @@ import {
   Download,
   FileText,
   Gauge,
+  PhoneCall,
   Plus,
   Printer,
   QrCode,
@@ -33,6 +34,7 @@ import { useAuth } from '../context/AuthContext';
 import type {
   Asset,
   Calibration,
+  CallLog,
   Contract,
   PmExecutionRecord,
   PreventiveMaintenanceSchedule,
@@ -41,6 +43,7 @@ import type {
 import { getCalibrationRowStatus, type CalibrationRowStatus } from '../utils/cmmsRules';
 import { buildEquipmentTagPdf } from '../utils/equipmentTagPdf';
 import { formatDaysCountdown } from '../utils/pmChecklists';
+import { CallPriorityBadge, CallStatusBadge } from './CallLogPage';
 
 interface AssetDetailPayload {
   asset: Asset;
@@ -49,9 +52,10 @@ interface AssetDetailPayload {
   pmSchedules: PreventiveMaintenanceSchedule[];
   pmExecutions?: PmExecutionRecord[];
   contract: Contract | null;
+  callLogs?: CallLog[];
 }
 
-type DetailTab = 'overview' | 'history' | 'calibrations' | 'work-orders';
+type DetailTab = 'overview' | 'history' | 'calibrations' | 'work-orders' | 'call-history';
 
 const CAL_STATUS_PILL: Record<
   CalibrationRowStatus,
@@ -368,7 +372,7 @@ export const AssetDetailPage: React.FC<{ assetId: string; qrMode?: boolean }> = 
   assetId,
   qrMode = false,
 }) => {
-  const { apiFetch, navigate } = useAuth();
+  const { apiFetch, navigate, user } = useAuth();
   const [data, setData] = useState<AssetDetailPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -394,7 +398,17 @@ export const AssetDetailPage: React.FC<{ assetId: string; qrMode?: boolean }> = 
   if (loading) return <SkeletonTable rows={6} cols={4} />;
   if (!data) return <p className="text-sm text-rose-600">Asset not found.</p>;
 
-  const { asset, workOrders, calibrations, pmSchedules, pmExecutions = [], contract } = data;
+  const {
+    asset,
+    workOrders,
+    calibrations,
+    pmSchedules,
+    pmExecutions = [],
+    contract,
+    callLogs = [],
+  } = data;
+  const canViewCallHistory = !user || !['VENDOR', 'CALIBRATION_LAB'].includes(user.role);
+  const canLogCall = Boolean(user && ['BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN'].includes(user.role));
   const openWos = workOrders.filter((w) => w.status !== 'CLOSED');
   const sortedWos = [...workOrders].sort(
     (a, b) => new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime()
@@ -564,6 +578,9 @@ export const AssetDetailPage: React.FC<{ assetId: string; qrMode?: boolean }> = 
     },
     { id: 'calibrations', label: 'Calibration Records', count: calibrations.length },
     { id: 'work-orders', label: 'Work Orders', count: workOrders.length },
+    ...(canViewCallHistory
+      ? [{ id: 'call-history' as const, label: 'Call History', count: callLogs.length }]
+      : []),
   ];
 
   return (
@@ -1179,6 +1196,89 @@ export const AssetDetailPage: React.FC<{ assetId: string; qrMode?: boolean }> = 
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 5: Call History */}
+      {activeTab === 'call-history' && canViewCallHistory && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                Call &amp; Breakdown Complaint History ({callLogs.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                NABH complaint register entries recorded against {asset.name}
+              </p>
+            </div>
+            {canLogCall && (
+              <button
+                type="button"
+                onClick={() => navigate(`/call-log?new=1&assetId=${encodeURIComponent(asset.id)}`)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#D9232E] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#B91C1C]"
+              >
+                <PhoneCall className="h-3.5 w-3.5" />
+                Log Call
+              </button>
+            )}
+          </div>
+
+          {callLogs.length === 0 ? (
+            <p className="mt-4 flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-4 w-4" />
+              No call complaints logged for this device.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {callLogs.map((cl) => (
+                <div
+                  key={cl.id}
+                  className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/call-log/${cl.id}`)}
+                        className="font-mono text-xs font-bold text-[#211D70] hover:underline dark:text-amber-400"
+                      >
+                        {cl.id}
+                      </button>
+                      <CallPriorityBadge priority={cl.priority} />
+                      <CallStatusBadge status={cl.status} />
+                      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        {cl.complaintCategory}
+                      </span>
+                      {cl.linkedWorkOrderId && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/work-orders/${cl.linkedWorkOrderId}`)}
+                          className="font-mono text-[11px] font-semibold text-[#1D9E75] hover:underline"
+                        >
+                          WO: {cl.linkedWorkOrderId.toUpperCase()}
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-sm text-slate-800 dark:text-slate-200">
+                      {cl.complaintDescription}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {new Date(cl.receivedAt).toLocaleString()} · {cl.callerName} ({cl.callerDepartment}) · {cl.channel}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/call-log/${cl.id}`)}
+                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                    >
+                      Open Call
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

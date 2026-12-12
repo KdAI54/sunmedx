@@ -7,8 +7,14 @@ import type {
   AuthUser,
   AuthUserTenantBranding,
   Calibration,
+  CallChannel,
+  CallLog,
+  CallLogActivity,
+  CallLogStatus,
+  CallPriority,
   CapaRecord,
   CmmsModuleKey,
+  ComplaintCategory,
   ComplianceRecord,
   ComplianceStatus,
   Contract,
@@ -46,6 +52,7 @@ import {
   evaluateContractStatus,
   evaluatePmTrigger,
   evaluateSlaStatus,
+  mapCallPriorityToWoPriority,
 } from './cmmsRules';
 import { getChecklistStepsForTemplate, isStepOutOfTolerance } from './pmChecklists';
 
@@ -103,6 +110,8 @@ interface StaticStore {
   saasClients: SaasClient[];
   paymentGatewayConfig: PaymentGatewayConfig;
   saasInvoices: SaasInvoice[];
+  callLogs: CallLog[];
+  callLogActivities: CallLogActivity[];
 }
 
 export class StaticApiError extends Error {
@@ -699,7 +708,330 @@ function createInitialStore(): StaticStore {
     saasClients: defaultClients,
     paymentGatewayConfig: defaultGatewayConfig,
     saasInvoices: defaultInvoices,
+    ...createSeedCallLogsAndActivities(),
   };
+}
+
+function createSeedCallLogsAndActivities(): {
+  callLogs: CallLog[];
+  callLogActivities: CallLogActivity[];
+} {
+  const liveNow = Date.now();
+  const relMinutes = (mins: number) => new Date(liveNow + mins * 60_000).toISOString();
+  const relHours = (hrs: number) => new Date(liveNow + hrs * 3_600_000).toISOString();
+  const relDays = (days: number) => new Date(liveNow + days * 86_400_000).toISOString();
+
+  const callLogs: CallLog[] = [
+    {
+      id: 'CL-0001',
+      receivedAt: relMinutes(-330),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'Dr. Kavita Rao',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98201 44102',
+      channel: 'Phone',
+      assetId: 'ast-002',
+      assetFreeText: null,
+      complaintCategory: 'Safety Concern',
+      complaintDescription:
+        'O2 proportional valve pressure drift alarm during pre-use ventilation check; patient shifted to backup unit.',
+      priority: 'Critical',
+      status: 'New',
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+      linkedWorkOrderId: null,
+      resolutionNote: null,
+      closedAt: null,
+      escalationLevel: 1,
+      createdAt: relMinutes(-330),
+      updatedAt: relMinutes(-330),
+    },
+    {
+      id: 'CL-0002',
+      receivedAt: relMinutes(-42),
+      loggedBy: 'Ananya Sharma (BME Head)',
+      callerName: 'Nurse Rekha Menon',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98204 77810',
+      channel: 'WhatsApp',
+      assetId: 'ast-004',
+      assetFreeText: null,
+      complaintCategory: 'Alarm/Error',
+      complaintDescription:
+        'Crash cart biphasic defibrillator reports slow capacitor charge warning (>8s) on morning 30J test.',
+      priority: 'Critical',
+      status: 'New',
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+      linkedWorkOrderId: null,
+      resolutionNote: null,
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relMinutes(-42),
+      updatedAt: relMinutes(-42),
+    },
+    {
+      id: 'CL-0003',
+      receivedAt: relDays(-9),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'Dr. Kavita Rao',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98201 44102',
+      channel: 'Phone',
+      assetId: 'ast-001',
+      assetFreeText: null,
+      complaintCategory: 'Breakdown',
+      complaintDescription:
+        'High expiratory resistance alert triggered during weaning trial at ICU Bed 01.',
+      priority: 'Critical',
+      status: 'Converted to WO',
+      acknowledgedAt: new Date(new Date(relDays(-9)).getTime() + 12 * 60_000).toISOString(),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: 'wo-009',
+      resolutionNote: 'Converted to corrective WO-009; expiratory diaphragm replaced and verified.',
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relDays(-9),
+      updatedAt: relDays(-8),
+    },
+    {
+      id: 'CL-0004',
+      receivedAt: relMinutes(-110),
+      loggedBy: 'Ananya Sharma (BME Head)',
+      callerName: 'Sr. Nurse Priya Nair',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98205 12990',
+      channel: 'QR Scan',
+      assetId: 'ast-001',
+      assetFreeText: null,
+      complaintCategory: 'Alarm/Error',
+      complaintDescription:
+        'Intermittent proximal flow sensor occlusion alert during nebulization cycle.',
+      priority: 'High',
+      status: 'Acknowledged',
+      acknowledgedAt: relMinutes(-92),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote: null,
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relMinutes(-110),
+      updatedAt: relMinutes(-92),
+    },
+    {
+      id: 'CL-0005',
+      receivedAt: relDays(-24),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'Dr. Sameer Kulkarni',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98208 33140',
+      channel: 'Walk-in',
+      assetId: 'ast-001',
+      assetFreeText: null,
+      complaintCategory: 'Performance Issue',
+      complaintDescription:
+        'Inspiratory tidal volume reading fluctuating +/- 8% compared to clinical monitor spirometry.',
+      priority: 'High',
+      status: 'Closed',
+      acknowledgedAt: new Date(new Date(relDays(-24)).getTime() + 18 * 60_000).toISOString(),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote:
+        'Flow sensor water trap drained and zero-calibrated at bedside; verified 500mL within +/-2%.',
+      closedAt: new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString(),
+      escalationLevel: 0,
+      createdAt: relDays(-24),
+      updatedAt: new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString(),
+    },
+    {
+      id: 'CL-0006',
+      receivedAt: relMinutes(-380),
+      loggedBy: 'Ananya Sharma (BME Head)',
+      callerName: 'Dr. Meera Iyer',
+      callerDepartment: 'OT',
+      callerPhone: '+91 98203 90011',
+      channel: 'Email',
+      assetId: 'ast-015',
+      assetFreeText: null,
+      complaintCategory: 'Safety Concern',
+      complaintDescription:
+        'Pre-OT leak check detected 65 mL/min fresh-gas circuit leak in Modular OT-1 before morning list.',
+      priority: 'High',
+      status: 'Converted to WO',
+      acknowledgedAt: relMinutes(-365),
+      acknowledgedBy: 'Ananya Sharma (BME Head)',
+      linkedWorkOrderId: 'wo-006',
+      resolutionNote: 'Escalated to inspection WO-006 with Dräger AMC engineer.',
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relMinutes(-380),
+      updatedAt: relMinutes(-360),
+    },
+    {
+      id: 'CL-0007',
+      receivedAt: relHours(-10),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'Dr. Arjun Deshmukh',
+      callerDepartment: 'Radiology',
+      callerPhone: '+91 98207 51204',
+      channel: 'Phone',
+      assetId: 'ast-011',
+      assetFreeText: null,
+      complaintCategory: 'Performance Issue',
+      complaintDescription:
+        'Phased-array cardiac probe showing 20-degree sector dropout during cardiology echo clinic.',
+      priority: 'High',
+      status: 'Converted to WO',
+      acknowledgedAt: relMinutes(-585),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: 'wo-004',
+      resolutionNote: 'Converted to WO-004 for transducer strain-relief repair with GE Precision Care.',
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relHours(-10),
+      updatedAt: relHours(-8),
+    },
+    {
+      id: 'CL-0008',
+      receivedAt: relHours(-26),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'ER Lab Lead Vikas Joshi',
+      callerDepartment: 'ER',
+      callerPhone: '+91 98206 44321',
+      channel: 'Walk-in',
+      assetId: 'ast-014',
+      assetFreeText: null,
+      complaintCategory: 'Consumable/Accessory',
+      complaintDescription:
+        'ER blood gas analyzer paper thermal printer jammed during shift change; requested thermal roll & cleaning.',
+      priority: 'Medium',
+      status: 'Resolved at Call',
+      acknowledgedAt: relMinutes(-1550),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote: 'Cleared paper feed roller debris and loaded fresh thermal roll; test slip verified.',
+      closedAt: relMinutes(-1535),
+      escalationLevel: 0,
+      createdAt: relHours(-26),
+      updatedAt: relMinutes(-1535),
+    },
+    {
+      id: 'CL-0009',
+      receivedAt: relMinutes(-210),
+      loggedBy: 'Ananya Sharma (BME Head)',
+      callerName: 'Nurse Sunita Verma',
+      callerDepartment: 'NICU',
+      callerPhone: '+91 98209 61882',
+      channel: 'WhatsApp',
+      assetId: 'ast-007',
+      assetFreeText: null,
+      complaintCategory: 'Request for Service',
+      complaintDescription:
+        'Skin temperature probe adhesive sensor replacement requested for Giraffe Omnibed at Step-Down 2.',
+      priority: 'Low',
+      status: 'Resolved at Call',
+      acknowledgedAt: relMinutes(-198),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote:
+        'Supplied sealed OEM reusable skin probe and verified 36.5°C reference reading with NICU charge nurse.',
+      closedAt: relMinutes(-180),
+      escalationLevel: 0,
+      createdAt: relMinutes(-210),
+      updatedAt: relMinutes(-180),
+    },
+    {
+      id: 'CL-0010',
+      receivedAt: relDays(-3),
+      loggedBy: 'Ananya Sharma (BME Head)',
+      callerName: 'Tech Imran Khan',
+      callerDepartment: 'Radiology',
+      callerPhone: '+91 98202 11904',
+      channel: 'Email',
+      assetId: 'ast-008',
+      assetFreeText: null,
+      complaintCategory: 'Performance Issue',
+      complaintDescription:
+        'CT gantry table longitudinal laser alignment drift of ~1.5mm noted during phantom QA check.',
+      priority: 'Medium',
+      status: 'Acknowledged',
+      acknowledgedAt: new Date(new Date(relDays(-3)).getTime() + 28 * 60_000).toISOString(),
+      acknowledgedBy: 'Ananya Sharma (BME Head)',
+      linkedWorkOrderId: null,
+      resolutionNote: null,
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: relDays(-3),
+      updatedAt: new Date(new Date(relDays(-3)).getTime() + 28 * 60_000).toISOString(),
+    },
+    {
+      id: 'CL-0011',
+      receivedAt: relDays(-14),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'OT Scrub Lead Asha Rao',
+      callerDepartment: 'OT',
+      callerPhone: '+91 98203 74220',
+      channel: 'QR Scan',
+      assetId: 'ast-016',
+      assetFreeText: null,
+      complaintCategory: 'Alarm/Error',
+      complaintDescription:
+        'Return electrode REM impedance alert triggered when using disposable dispersive pad in Modular OT-2.',
+      priority: 'Medium',
+      status: 'Closed',
+      acknowledgedAt: new Date(new Date(relDays(-14)).getTime() + 15 * 60_000).toISOString(),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote:
+        'Inspected patient return cable pin continuity and replaced faulty disposable pad lot; unit passed self-test.',
+      closedAt: new Date(new Date(relDays(-14)).getTime() + 45 * 60_000).toISOString(),
+      escalationLevel: 0,
+      createdAt: relDays(-14),
+      updatedAt: new Date(new Date(relDays(-14)).getTime() + 45 * 60_000).toISOString(),
+    },
+    {
+      id: 'CL-0012',
+      receivedAt: relDays(-45),
+      loggedBy: 'Rajesh Patel (Sr. BME Tech)',
+      callerName: 'Dr. Kavita Rao',
+      callerDepartment: 'ICU',
+      callerPhone: '+91 98201 44102',
+      channel: 'WhatsApp',
+      assetId: 'ast-001',
+      assetFreeText: null,
+      complaintCategory: 'Alarm/Error',
+      complaintDescription:
+        'Repeated O2 sensor calibration prompt after overnight humidifier run at ICU Bed 01.',
+      priority: 'High',
+      status: 'Closed',
+      acknowledgedAt: new Date(new Date(relDays(-45)).getTime() + 20 * 60_000).toISOString(),
+      acknowledgedBy: 'Rajesh Patel (Sr. BME Tech)',
+      linkedWorkOrderId: null,
+      resolutionNote: 'Performed 21%/100% O2 cell calibration and checked paramagnetic sensor zero offset.',
+      closedAt: new Date(new Date(relDays(-45)).getTime() + 65 * 60_000).toISOString(),
+      escalationLevel: 0,
+      createdAt: relDays(-45),
+      updatedAt: new Date(new Date(relDays(-45)).getTime() + 65 * 60_000).toISOString(),
+    },
+  ];
+
+  const callLogActivities: CallLogActivity[] = [
+    { id: 'clact-001', callLogId: 'CL-0001', action: 'LOGGED', fromStatus: null, toStatus: 'New', note: 'Critical breakdown call logged via Phone from ICU (Dr. Kavita Rao).', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relMinutes(-330) },
+    { id: 'clact-002', callLogId: 'CL-0002', action: 'LOGGED', fromStatus: null, toStatus: 'New', note: 'Critical alarm report logged via WhatsApp from ICU (Nurse Rekha Menon).', performedBy: 'Ananya Sharma (BME Head)', createdAt: relMinutes(-42) },
+    { id: 'clact-003', callLogId: 'CL-0003', action: 'LOGGED', fromStatus: null, toStatus: 'New', note: 'Ventilator high expiratory resistance call logged.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relDays(-9) },
+    { id: 'clact-004', callLogId: 'CL-0003', action: 'ACKNOWLEDGED', fromStatus: 'New', toStatus: 'Acknowledged', note: 'Dispatched to ICU Bed 01 within 12 minutes.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: new Date(new Date(relDays(-9)).getTime() + 12 * 60_000).toISOString() },
+    { id: 'clact-005', callLogId: 'CL-0003', action: 'CONVERTED_TO_WO', fromStatus: 'Acknowledged', toStatus: 'Converted to WO', note: 'Converted into Work Order WO-009 (CAPA required for Life Support).', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: new Date(new Date(relDays(-9)).getTime() + 15 * 60_000).toISOString() },
+    { id: 'clact-006', callLogId: 'CL-0004', action: 'LOGGED', fromStatus: null, toStatus: 'New', note: 'QR Scan call logged for ICU Mechanical Ventilator #1.', performedBy: 'Ananya Sharma (BME Head)', createdAt: relMinutes(-110) },
+    { id: 'clact-007', callLogId: 'CL-0004', action: 'ACKNOWLEDGED', fromStatus: 'New', toStatus: 'Acknowledged', note: 'Assigned bedside flow-sensor check; technician en route.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relMinutes(-92) },
+    { id: 'clact-008', callLogId: 'CL-0005', action: 'LOGGED', fromStatus: null, toStatus: 'New', note: 'Walk-in complaint logged for ICU Mechanical Ventilator #1.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relDays(-24) },
+    { id: 'clact-009', callLogId: 'CL-0005', action: 'CLOSED', fromStatus: 'Acknowledged', toStatus: 'Closed', note: 'Flow sensor water trap drained and zero-calibrated; closed.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: new Date(new Date(relDays(-24)).getTime() + 55 * 60_000).toISOString() },
+    { id: 'clact-010', callLogId: 'CL-0006', action: 'CONVERTED_TO_WO', fromStatus: 'Acknowledged', toStatus: 'Converted to WO', note: 'Converted to inspection Work Order WO-006.', performedBy: 'Ananya Sharma (BME Head)', createdAt: relMinutes(-360) },
+    { id: 'clact-011', callLogId: 'CL-0007', action: 'CONVERTED_TO_WO', fromStatus: 'Acknowledged', toStatus: 'Converted to WO', note: 'Converted to corrective Work Order WO-004.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relMinutes(-580) },
+    { id: 'clact-012', callLogId: 'CL-0008', action: 'RESOLVED_AT_CALL', fromStatus: 'Acknowledged', toStatus: 'Resolved at Call', note: 'Thermal paper jam cleared at ER Stat Lab without WO.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relMinutes(-1535) },
+    { id: 'clact-013', callLogId: 'CL-0009', action: 'RESOLVED_AT_CALL', fromStatus: 'Acknowledged', toStatus: 'Resolved at Call', note: 'Replacement skin temperature probe delivered and verified.', performedBy: 'Rajesh Patel (Sr. BME Tech)', createdAt: relMinutes(-180) },
+  ];
+
+  return { callLogs, callLogActivities };
 }
 
 function loadStore(): StaticStore {
@@ -731,6 +1063,14 @@ function loadStore(): StaticStore {
           if (!Array.isArray(parsed.saasInvoices)) {
             const fresh = createInitialStore();
             parsed.saasInvoices = fresh.saasInvoices;
+          }
+          if (!Array.isArray(parsed.callLogs) || parsed.callLogs.length === 0) {
+            const seededCalls = createSeedCallLogsAndActivities();
+            parsed.callLogs = seededCalls.callLogs;
+            parsed.callLogActivities = seededCalls.callLogActivities;
+          }
+          if (!Array.isArray(parsed.callLogActivities)) {
+            parsed.callLogActivities = createSeedCallLogsAndActivities().callLogActivities;
           }
           memoryStore = parsed;
           return memoryStore;
@@ -871,6 +1211,82 @@ function recordActivity(
   });
 }
 
+function enrichCallLog(store: StaticStore, cl: CallLog): CallLog {
+  const asset = cl.assetId ? store.assets.find((a) => a.id === cl.assetId) : undefined;
+  const wo = cl.linkedWorkOrderId ? store.workOrders.find((w) => w.id === cl.linkedWorkOrderId) : undefined;
+  const responseTimeMinutes = cl.acknowledgedAt
+    ? Math.max(0, Math.round((new Date(cl.acknowledgedAt).getTime() - new Date(cl.receivedAt).getTime()) / 60_000))
+    : null;
+  return {
+    ...cl,
+    assetName: asset?.name ?? null,
+    assetSerial: asset?.serialNumber ?? null,
+    assetCriticality: asset?.criticality ?? null,
+    assetRiskScore: asset?.riskScore ?? null,
+    assetStatus: asset?.status ?? null,
+    assetLocation: asset?.currentLocation ?? null,
+    responseTimeMinutes,
+    linkedWorkOrderStatus: wo?.status ?? null,
+  };
+}
+
+function recordCallLogActivity(
+  store: StaticStore,
+  callLogId: string,
+  action: string,
+  fromStatus: string | null,
+  toStatus: string | null,
+  note: string,
+  performedBy: string
+) {
+  store.callLogActivities.push({
+    id: randomId('clact'),
+    callLogId,
+    action,
+    fromStatus,
+    toStatus,
+    note,
+    performedBy,
+    createdAt: new Date().toISOString(),
+  });
+}
+
+function checkCallLogEscalationsOnStore(store: StaticStore, nowMs: number = Date.now()): number {
+  let escalated = 0;
+  for (const cl of store.callLogs) {
+    if (cl.status !== 'New' || cl.priority !== 'Critical') continue;
+    const elapsedMins = (nowMs - new Date(cl.receivedAt).getTime()) / 60_000;
+    const asset = cl.assetId ? store.assets.find((a) => a.id === cl.assetId) : undefined;
+    const deviceLabel = asset?.name || cl.assetFreeText || 'Clinical Device';
+    if (elapsedMins >= 30) {
+      ensureNotificationById(store, `call-unack-30-${cl.id}`, {
+        title: `Unacknowledged Critical Call (${cl.id})`,
+        message: `${cl.callerDepartment} call for ${deviceLabel} has waited ${Math.round(elapsedMins)} min without acknowledgment.`,
+        severity: 'CRITICAL',
+        channel: 'IN_APP',
+        targetRole: 'BME_HEAD',
+        entityType: 'call_log',
+        entityId: cl.id,
+      });
+    }
+    if (elapsedMins >= 60 && cl.escalationLevel < 1) {
+      cl.escalationLevel = 1;
+      cl.updatedAt = new Date(nowMs).toISOString();
+      escalated += 1;
+      ensureNotificationById(store, `call-esc-60-${cl.id}`, {
+        title: `Call Escalation Level 1 (${cl.id})`,
+        message: `Critical call ${cl.id} (${deviceLabel}) exceeded 60 minutes unacknowledged and escalated to Level 1.`,
+        severity: 'CRITICAL',
+        channel: 'IN_APP',
+        targetRole: 'BME_HEAD',
+        entityType: 'call_log',
+        entityId: cl.id,
+      });
+    }
+  }
+  return escalated;
+}
+
 function runChecksOnStore(store: StaticStore) {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
@@ -991,7 +1407,8 @@ function runChecksOnStore(store: StaticStore) {
     }
   }
 
-  return { escalatedWorkOrders, clinicallyBlockedAssets, contractAlerts };
+  const callEscalations = checkCallLogEscalationsOnStore(store, nowMs);
+  return { escalatedWorkOrders, clinicallyBlockedAssets, contractAlerts, callEscalations };
 }
 
 function requireAuthUser(store: StaticStore, token: string | null): StoredUser {
@@ -1977,6 +2394,12 @@ export async function handleStaticApiRequest<T = unknown>(
         .filter((ex) => ex.assetId === assetId)
         .sort((a, b) => b.performedAt.localeCompare(a.performedAt));
       const contract = store.contracts.find((c) => c.coveredAssetIds.includes(assetId));
+      const callLogs = ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(authUser.role)
+        ? store.callLogs
+            .filter((cl) => cl.assetId === assetId)
+            .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+            .map((cl) => enrichCallLog(store, cl))
+        : [];
       return {
         asset: enrichAsset(store, asset),
         workOrders,
@@ -1984,6 +2407,7 @@ export async function handleStaticApiRequest<T = unknown>(
         pmSchedules,
         pmExecutions,
         contract: contract ? enrichContract(store, contract) : null,
+        callLogs,
       } as T;
     }
 
@@ -2944,13 +3368,49 @@ export async function handleStaticApiRequest<T = unknown>(
       calibrations,
       capaRecords,
       technicians,
+      callLogSummary: (() => {
+        const mappedCalls = [...store.callLogs]
+          .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+          .map((cl) => enrichCallLog(store, cl));
+        const ackedCalls = mappedCalls.filter((cl) => cl.responseTimeMinutes != null);
+        const avgResponseMinutes =
+          ackedCalls.length > 0
+            ? Math.round(ackedCalls.reduce((sum, cl) => sum + (cl.responseTimeMinutes ?? 0), 0) / ackedCalls.length)
+            : null;
+        const cutoff90d = Date.now() - 90 * 24 * 60 * 60 * 1000;
+        const deviceMap = new Map<string, { assetId: string; assetName: string; assetSerial: string; calls90d: number }>();
+        for (const cl of mappedCalls) {
+          if (!cl.assetId || new Date(cl.receivedAt).getTime() < cutoff90d) continue;
+          const existing = deviceMap.get(cl.assetId) ?? {
+            assetId: cl.assetId,
+            assetName: cl.assetName || cl.assetId,
+            assetSerial: cl.assetSerial || '—',
+            calls90d: 0,
+          };
+          existing.calls90d += 1;
+          deviceMap.set(cl.assetId, existing);
+        }
+        return {
+          totalCalls: mappedCalls.length,
+          openCalls: mappedCalls.filter((cl) => cl.status === 'New' || cl.status === 'Acknowledged').length,
+          unacknowledgedCount: mappedCalls.filter((cl) => cl.status === 'New').length,
+          avgResponseMinutes,
+          convertedToWoCount: mappedCalls.filter((cl) => cl.status === 'Converted to WO').length,
+          resolvedAtCallCount: mappedCalls.filter((cl) => cl.status === 'Resolved at Call').length,
+          closedCount: mappedCalls.filter((cl) => cl.status === 'Closed').length,
+          repeatFailureDevices: Array.from(deviceMap.values())
+            .filter((d) => d.calls90d >= 3)
+            .sort((a, b) => b.calls90d - a.calls90d),
+          recentCalls: mappedCalls.slice(0, 20),
+        };
+      })(),
     } as T;
   }
 
   // Quick Search
   if (method === 'GET' && apiPath === '/search') {
     const q = (query.get('q') || '').trim().toLowerCase();
-    if (!q) return { assets: [], workOrders: [], vendors: [] } as T;
+    if (!q) return { assets: [], workOrders: [], vendors: [], callLogs: [] } as T;
     const assets = store.assets
       .filter(
         (a) =>
@@ -2997,7 +3457,30 @@ export async function handleStaticApiRequest<T = unknown>(
         contactName: v.contactName,
         performanceScore: v.performanceScore,
       }));
-    return { assets, workOrders, vendors } as T;
+    const canViewCalls = ['BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN'].includes(authUser.role);
+    const callLogs = canViewCalls
+      ? store.callLogs
+          .map((cl) => enrichCallLog(store, cl))
+          .filter(
+            (cl) =>
+              cl.id.toLowerCase().includes(q) ||
+              cl.callerName.toLowerCase().includes(q) ||
+              cl.callerDepartment.toLowerCase().includes(q) ||
+              (cl.assetName || '').toLowerCase().includes(q) ||
+              (cl.assetSerial || '').toLowerCase().includes(q) ||
+              cl.complaintDescription.toLowerCase().includes(q)
+          )
+          .slice(0, 5)
+          .map((cl) => ({
+            id: cl.id,
+            callerName: cl.callerName,
+            callerDepartment: cl.callerDepartment,
+            priority: cl.priority,
+            status: cl.status,
+            assetName: cl.assetName || cl.assetFreeText || 'Unregistered Device',
+          }))
+      : [];
+    return { assets, workOrders, vendors, callLogs } as T;
   }
 
   // Dashboard KPIs
@@ -3177,6 +3660,8 @@ export async function handleStaticApiRequest<T = unknown>(
       complianceByStandard: complianceSummary.byStandard,
       recentActivity,
       vendorSummary,
+      openCallsCount: store.callLogs.filter((cl) => cl.status === 'New' || cl.status === 'Acknowledged').length,
+      unacknowledgedCallsCount: store.callLogs.filter((cl) => cl.status === 'New').length,
     } as T;
   }
 
@@ -3208,6 +3693,7 @@ export async function handleStaticApiRequest<T = unknown>(
 
   // Notifications
   if (method === 'GET' && apiPath === '/notifications') {
+    if (checkCallLogEscalationsOnStore(store) > 0) saveStore(store);
     const isSuper = authUser.role === 'SUPER_ADMIN';
     return [...store.notifications]
       .filter((n) => isSuper || n.targetRole === 'ALL' || n.targetRole === authUser.role)
@@ -3314,6 +3800,412 @@ export async function handleStaticApiRequest<T = unknown>(
     const summary = runChecksOnStore(store);
     saveStore(store);
     return summary as T;
+  }
+
+  // Call Log & Complaint Register
+  if (method === 'GET' && apiPath === '/call-logs') {
+    requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN');
+    if (checkCallLogEscalationsOnStore(store) > 0) saveStore(store);
+
+    const statusFilter = query.get('status');
+    const priorityFilter = query.get('priority');
+    const departmentFilter = query.get('department');
+    const channelFilter = query.get('channel');
+    const assetIdFilter = query.get('assetId');
+    const fromDate = query.get('from');
+    const toDate = query.get('to');
+    const search = (query.get('search') || '').trim().toLowerCase();
+
+    const allEnriched = [...store.callLogs]
+      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+      .map((cl) => enrichCallLog(store, cl));
+
+    const items = allEnriched.filter((cl) => {
+      if (statusFilter && statusFilter !== 'ALL' && cl.status !== statusFilter) return false;
+      if (priorityFilter && priorityFilter !== 'ALL' && cl.priority !== priorityFilter) return false;
+      if (departmentFilter && departmentFilter !== 'ALL' && cl.callerDepartment !== departmentFilter) return false;
+      if (channelFilter && channelFilter !== 'ALL' && cl.channel !== channelFilter) return false;
+      if (assetIdFilter && cl.assetId !== assetIdFilter) return false;
+      if (fromDate && cl.receivedAt.slice(0, 10) < fromDate) return false;
+      if (toDate && cl.receivedAt.slice(0, 10) > toDate) return false;
+      if (search) {
+        const hay = `${cl.id} ${cl.callerName} ${cl.callerDepartment} ${cl.assetName || ''} ${cl.assetSerial || ''} ${cl.assetFreeText || ''} ${cl.complaintDescription}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    const acked = allEnriched.filter((cl) => cl.responseTimeMinutes != null);
+    const avgResponseMinutes =
+      acked.length > 0
+        ? Math.round(acked.reduce((sum, cl) => sum + (cl.responseTimeMinutes ?? 0), 0) / acked.length)
+        : null;
+    const convertedCount = allEnriched.filter((cl) => cl.status === 'Converted to WO').length;
+
+    return {
+      items,
+      summary: {
+        totalCalls: allEnriched.length,
+        openCalls: allEnriched.filter((cl) => cl.status === 'New' || cl.status === 'Acknowledged').length,
+        unacknowledgedCount: allEnriched.filter((cl) => cl.status === 'New').length,
+        avgResponseMinutes,
+        callsToday: allEnriched.filter((cl) => cl.receivedAt.slice(0, 10) === todayPrefix).length,
+        convertedToWoPct: allEnriched.length > 0 ? Math.round((convertedCount / allEnriched.length) * 100) : 0,
+      },
+    } as T;
+  }
+
+  if (method === 'POST' && apiPath === '/call-logs') {
+    requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN');
+    const b = (body || {}) as Record<string, unknown>;
+    const callerName = String(b.callerName ?? '').trim();
+    const callerDepartment = String(b.callerDepartment ?? '').trim();
+    const callerPhone = b.callerPhone ? String(b.callerPhone).trim() : null;
+    const channel = String(b.channel ?? '') as CallChannel;
+    const complaintCategory = String(b.complaintCategory ?? '') as ComplaintCategory;
+    const complaintDescription = String(b.complaintDescription ?? '').trim();
+    const rawAssetId = b.assetId ? String(b.assetId).trim() : null;
+    const assetFreeText = b.assetFreeText ? String(b.assetFreeText).trim() : null;
+
+    if (!callerName || !callerDepartment || !complaintDescription) {
+      throw new StaticApiError(400, 'Caller name, department, and complaint description are required.');
+    }
+    if (!['Phone', 'WhatsApp', 'Walk-in', 'QR Scan', 'Email'].includes(channel)) {
+      throw new StaticApiError(400, 'Invalid intake channel.');
+    }
+    if (
+      ![
+        'Breakdown',
+        'Alarm/Error',
+        'Performance Issue',
+        'Safety Concern',
+        'Consumable/Accessory',
+        'Request for Service',
+        'Other',
+      ].includes(complaintCategory)
+    ) {
+      throw new StaticApiError(400, 'Invalid complaint category.');
+    }
+    if (!rawAssetId && !assetFreeText) {
+      throw new StaticApiError(400, 'Select a registered device or enter free-text device details.');
+    }
+    const asset = rawAssetId ? store.assets.find((a) => a.id === rawAssetId) : undefined;
+    if (rawAssetId && !asset) {
+      throw new StaticApiError(404, 'Selected equipment asset was not found.');
+    }
+
+    const priority: CallPriority =
+      b.priority && ['Critical', 'High', 'Medium', 'Low'].includes(String(b.priority))
+        ? (String(b.priority) as CallPriority)
+        : asset?.criticality === 'LIFE_SUPPORT'
+          ? 'Critical'
+          : asset?.criticality === 'DIAGNOSTIC'
+            ? 'High'
+            : 'Medium';
+
+    let maxNum = 0;
+    for (const r of store.callLogs) {
+      const m = r.id.match(/^CL-(\d+)$/i);
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+    const nextId = `CL-${String(maxNum + 1).padStart(4, '0')}`;
+    const nowIso = new Date().toISOString();
+    const actor = authUser.name || 'BME Staff';
+
+    const newCall: CallLog = {
+      id: nextId,
+      receivedAt: nowIso,
+      loggedBy: actor,
+      callerName,
+      callerDepartment,
+      callerPhone,
+      channel,
+      assetId: rawAssetId,
+      assetFreeText: rawAssetId ? null : assetFreeText,
+      complaintCategory,
+      complaintDescription,
+      priority,
+      status: 'New',
+      acknowledgedAt: null,
+      acknowledgedBy: null,
+      linkedWorkOrderId: null,
+      resolutionNote: null,
+      closedAt: null,
+      escalationLevel: 0,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    store.callLogs.unshift(newCall);
+    const deviceLabel = asset ? asset.name : assetFreeText || 'Unregistered Device';
+    recordCallLogActivity(
+      store,
+      nextId,
+      'LOGGED',
+      null,
+      'New',
+      `${priority} call logged via ${channel} from ${callerDepartment} (${callerName}) for ${deviceLabel}.`,
+      actor
+    );
+    if (priority === 'Critical') {
+      addNotification(store, {
+        title: `New Critical Call Logged (${nextId})`,
+        message: `${callerDepartment} reported ${complaintCategory} on ${deviceLabel} via ${channel}.`,
+        severity: 'CRITICAL',
+        channel: 'IN_APP',
+        targetRole: 'BME_HEAD',
+        entityType: 'call_log',
+        entityId: nextId,
+      });
+    }
+    saveStore(store);
+    return enrichCallLog(store, newCall) as T;
+  }
+
+  const callMatch = apiPath.match(/^\/call-logs\/([^/]+)(?:\/(acknowledge|convert))?$/);
+  if (callMatch) {
+    const callId = decodeURIComponent(callMatch[1]);
+    const subAction = callMatch[2];
+    const cl = store.callLogs.find((c) => c.id === callId);
+    if (!cl) throw new StaticApiError(404, 'Call log record not found.');
+
+    if (!subAction && method === 'GET') {
+      requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'HOSPITAL_ADMIN', 'SUPER_ADMIN');
+      if (checkCallLogEscalationsOnStore(store) > 0) saveStore(store);
+      const asset = cl.assetId ? store.assets.find((a) => a.id === cl.assetId) : undefined;
+      const openWorkOrdersOnAsset = cl.assetId
+        ? store.workOrders
+            .filter((w) => w.assetId === cl.assetId && w.status !== 'CLOSED')
+            .sort((a, b) => b.reportedAt.localeCompare(a.reportedAt))
+            .map((w) => enrichWorkOrder(store, w))
+        : [];
+      let assetBlockReason: string | null = null;
+      if (asset?.status === 'CLINICALLY_BLOCKED') {
+        const calFail = store.calibrations.find((c) => c.assetId === asset.id && c.isClinicallyBlocked);
+        const pmOverdue = store.pmSchedules.find((p) => p.assetId === asset.id && p.status === 'OVERDUE');
+        if (calFail) {
+          assetBlockReason = `Calibration failed (${calFail.protocolId} on ${calFail.performedAt.slice(0, 10)})`;
+        } else if (pmOverdue) {
+          assetBlockReason = `Overdue PM (${pmOverdue.checklistTemplateId} due ${pmOverdue.nextDueAt.slice(0, 10)})`;
+        } else {
+          assetBlockReason = 'Device is flagged Clinically Blocked out of clinical service.';
+        }
+      }
+      const cutoff90dMs = Date.now() - 90 * 24 * 60 * 60 * 1000;
+      const repeatComplaints = cl.assetId
+        ? store.callLogs
+            .filter((o) => o.assetId === cl.assetId && o.id !== cl.id && new Date(o.receivedAt).getTime() >= cutoff90dMs)
+            .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
+            .map((o) => enrichCallLog(store, o))
+        : [];
+      const repeatCount90d = cl.assetId
+        ? repeatComplaints.length + (new Date(cl.receivedAt).getTime() >= cutoff90dMs ? 1 : 0)
+        : 0;
+      const timeline = store.callLogActivities
+        .filter((t) => t.callLogId === cl.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+      return {
+        callLog: enrichCallLog(store, cl),
+        asset: asset ? enrichAsset(store, asset) : null,
+        assetBlockReason,
+        openWorkOrdersOnAsset,
+        timeline,
+        repeatComplaints,
+        repeatCount90d,
+      } as T;
+    }
+
+    if (!subAction && method === 'PUT') {
+      requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN');
+      if (cl.status === 'Closed') {
+        throw new StaticApiError(409, 'A closed call log cannot be edited.');
+      }
+      const b = (body || {}) as Record<string, unknown>;
+      const actor = authUser.name || 'BME Staff';
+      const nowIso = new Date().toISOString();
+      const action = b.action ? String(b.action).toUpperCase() : '';
+      const prevStatus = cl.status;
+
+      if (action === 'ADD_NOTE') {
+        const note = String(b.note ?? '').trim();
+        if (!note) throw new StaticApiError(400, 'Note text is required.');
+        cl.updatedAt = nowIso;
+        recordCallLogActivity(store, cl.id, 'NOTE_ADDED', prevStatus, prevStatus, note, actor);
+        saveStore(store);
+        return enrichCallLog(store, cl) as T;
+      }
+
+      if (action === 'RESOLVE_AT_CALL') {
+        const resolutionNote = String(b.resolutionNote ?? '').trim();
+        if (!resolutionNote) {
+          throw new StaticApiError(400, 'A resolution note is required to resolve a call without a Work Order.');
+        }
+        const nextStatus: CallLogStatus = b.closeImmediately ? 'Closed' : 'Resolved at Call';
+        cl.status = nextStatus;
+        cl.resolutionNote = resolutionNote;
+        cl.acknowledgedAt = cl.acknowledgedAt || nowIso;
+        cl.acknowledgedBy = cl.acknowledgedBy || actor;
+        cl.closedAt = nowIso;
+        cl.updatedAt = nowIso;
+        recordCallLogActivity(store, cl.id, 'RESOLVED_AT_CALL', prevStatus, nextStatus, `Resolved at call: ${resolutionNote}`, actor);
+        saveStore(store);
+        return enrichCallLog(store, cl) as T;
+      }
+
+      if (action === 'CLOSE') {
+        const resolutionNote = String(b.resolutionNote ?? cl.resolutionNote ?? '').trim();
+        if (!resolutionNote && !cl.linkedWorkOrderId) {
+          throw new StaticApiError(400, 'Provide a resolution summary before closing this call.');
+        }
+        cl.status = 'Closed';
+        if (resolutionNote) cl.resolutionNote = resolutionNote;
+        cl.acknowledgedAt = cl.acknowledgedAt || nowIso;
+        cl.acknowledgedBy = cl.acknowledgedBy || actor;
+        cl.closedAt = cl.closedAt || nowIso;
+        cl.updatedAt = nowIso;
+        recordCallLogActivity(store, cl.id, 'CLOSED', prevStatus, 'Closed', resolutionNote ? `Call closed: ${resolutionNote}` : 'Call marked Closed.', actor);
+        saveStore(store);
+        return enrichCallLog(store, cl) as T;
+      }
+
+      if (b.callerName != null) cl.callerName = String(b.callerName).trim();
+      if (b.callerDepartment != null) cl.callerDepartment = String(b.callerDepartment).trim();
+      if (b.callerPhone !== undefined) cl.callerPhone = b.callerPhone ? String(b.callerPhone).trim() : null;
+      if (b.complaintCategory != null) cl.complaintCategory = String(b.complaintCategory) as ComplaintCategory;
+      if (b.complaintDescription != null) cl.complaintDescription = String(b.complaintDescription).trim();
+      if (b.priority != null) cl.priority = String(b.priority) as CallPriority;
+      if (b.status != null) cl.status = String(b.status) as CallLogStatus;
+      if (b.resolutionNote != null) cl.resolutionNote = String(b.resolutionNote).trim();
+      if (cl.status === 'Closed' || cl.status === 'Resolved at Call') {
+        cl.closedAt = cl.closedAt || nowIso;
+      }
+      cl.updatedAt = nowIso;
+      recordCallLogActivity(store, cl.id, 'UPDATED', prevStatus, cl.status, b.note ? String(b.note).trim() : 'Call log fields updated.', actor);
+      saveStore(store);
+      return enrichCallLog(store, cl) as T;
+    }
+
+    if (subAction === 'acknowledge' && method === 'POST') {
+      requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN');
+      if (cl.status === 'Closed' || cl.status === 'Resolved at Call') {
+        throw new StaticApiError(409, 'Cannot acknowledge a resolved or closed call.');
+      }
+      const b = (body || {}) as { note?: string };
+      const nowIso = new Date().toISOString();
+      const actor = authUser.name || 'BME Staff';
+      const prevStatus = cl.status;
+      cl.acknowledgedAt = cl.acknowledgedAt || nowIso;
+      cl.acknowledgedBy = cl.acknowledgedBy || actor;
+      if (cl.status === 'New') cl.status = 'Acknowledged';
+      cl.updatedAt = nowIso;
+      const respMins = Math.max(0, Math.round((new Date(cl.acknowledgedAt).getTime() - new Date(cl.receivedAt).getTime()) / 60_000));
+      recordCallLogActivity(
+        store,
+        cl.id,
+        'ACKNOWLEDGED',
+        prevStatus,
+        cl.status,
+        b.note?.trim() ? `${b.note.trim()} (Response time: ${respMins}m)` : `Call acknowledged by ${actor} (Response time: ${respMins}m).`,
+        actor
+      );
+      saveStore(store);
+      return enrichCallLog(store, cl) as T;
+    }
+
+    if (subAction === 'convert' && method === 'POST') {
+      requireRole(authUser, 'BME_HEAD', 'BME_TECHNICIAN', 'SUPER_ADMIN');
+      if (cl.status === 'Closed' || cl.status === 'Resolved at Call') {
+        throw new StaticApiError(409, 'Closed or resolved calls cannot be converted to a Work Order.');
+      }
+      if (cl.linkedWorkOrderId) {
+        throw new StaticApiError(409, `Call is already converted to Work Order ${cl.linkedWorkOrderId.toUpperCase()}.`);
+      }
+      const b = (body || {}) as Record<string, unknown>;
+      const targetAssetId = String(b.assetId || cl.assetId || '').trim();
+      if (!targetAssetId) {
+        throw new StaticApiError(400, 'Please select a registered equipment asset before converting to a Work Order.');
+      }
+      const asset = store.assets.find((a) => a.id === targetAssetId);
+      if (!asset) throw new StaticApiError(404, 'Referenced asset not found.');
+
+      const callPriority = (b.priority ? String(b.priority) : cl.priority) as CallPriority;
+      const woPriority = (b.woPriority ? String(b.woPriority).toUpperCase() : mapCallPriorityToWoPriority(callPriority)) as WorkOrder['priority'];
+      const woType = String(b.type || 'CORRECTIVE').toUpperCase() as WorkOrder['type'];
+      const slaHours = woPriority === 'CRITICAL' ? 4 : woPriority === 'HIGH' ? 12 : woPriority === 'MEDIUM' ? 24 : 72;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const slaDeadline = new Date(nowMs + slaHours * 3600_000).toISOString();
+      const capaRequired =
+        asset.criticality === 'LIFE_SUPPORT' || asset.criticality === 'DIAGNOSTIC' || woPriority === 'CRITICAL'
+          ? true
+          : Boolean(b.capaRequired);
+
+      const woId = randomId('wo');
+      const assignedTo = String(b.assignedTo || 'Rajesh Patel').trim();
+      const actor = authUser.name || 'BME Staff';
+      const faultDescription = String(b.faultDescription || `[${cl.id}] ${cl.complaintDescription}`).trim();
+
+      const newWo: WorkOrder = {
+        id: woId,
+        assetId: asset.id,
+        hospitalId: 'hosp-01',
+        type: woType,
+        priority: woPriority,
+        status: 'OPEN',
+        reportedBy: `${cl.callerName} (${cl.callerDepartment})`,
+        assignedTo,
+        reportedAt: nowIso,
+        acknowledgedAt: null,
+        closedAt: null,
+        faultDescription,
+        findings: null,
+        partsUsed: null,
+        laborHours: 0,
+        slaDeadline,
+        escalationLevel: 0,
+        capaRequired,
+        capaId: null,
+        vendorId: b.vendorId ? String(b.vendorId) : null,
+        signedOffBy: null,
+        signedOffAt: null,
+        supervisorApprovedBy: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      store.workOrders.push(newWo);
+      recordActivity(store, woId, 'CREATED', null, 'OPEN', `Converted from Call Log ${cl.id} (${woPriority} · ${woType}${capaRequired ? ' · CAPA Gate Active' : ''})`, actor);
+      if (woType === 'CORRECTIVE' && asset.status === 'ACTIVE') {
+        asset.status = 'UNDER_MAINTENANCE';
+        asset.updatedAt = nowIso;
+      }
+
+      const prevStatus = cl.status;
+      cl.assetId = targetAssetId;
+      cl.status = 'Converted to WO';
+      cl.linkedWorkOrderId = woId;
+      cl.acknowledgedAt = cl.acknowledgedAt || nowIso;
+      cl.acknowledgedBy = cl.acknowledgedBy || actor;
+      cl.updatedAt = nowIso;
+      recordCallLogActivity(store, cl.id, 'CONVERTED_TO_WO', prevStatus, 'Converted to WO', `Converted to Work Order ${woId.toUpperCase()} (${woPriority} · Assigned to ${assignedTo}).`, actor);
+      addNotification(store, {
+        title: `Call ${cl.id} Converted to ${woId.toUpperCase()}`,
+        message: `Work Order ${woId.toUpperCase()} (${woPriority}) created for ${asset.name} and assigned to ${assignedTo}.`,
+        severity: woPriority === 'CRITICAL' ? 'CRITICAL' : 'INFO',
+        channel: 'IN_APP',
+        targetRole: 'ALL',
+        entityType: 'work_order',
+        entityId: woId,
+      });
+      saveStore(store);
+      return {
+        callLog: enrichCallLog(store, cl),
+        workOrder: enrichWorkOrder(store, newWo),
+      } as T;
+    }
   }
 
   throw new StaticApiError(404, 'API endpoint not found');
